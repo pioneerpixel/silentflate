@@ -411,7 +411,7 @@ Labels are deterministic. One label is chosen per change, by the first rule that
 | 6 | effective value unchanged; a future segment appears | `SCHEDULE_ANNOUNCED` |
 | 7 | effective value unchanged; a future segment's value or dates change | `SCHEDULE_CHANGED` |
 | 8 | effective value unchanged; a future segment disappears | `SCHEDULE_WITHDRAWN` |
-| 9 | effective value unchanged; only past segments removed | `SCHEDULE_TIDIED` |
+| 9 | effective value unchanged; only past segments differ (removed, or back when the vendor serves an older page again) | `SCHEDULE_TIDIED` |
 
 "Effective" here means evaluated at the candidate fetch time. Every record keeps the full before and after timelines,
 so nothing is lost when a single label is chosen.

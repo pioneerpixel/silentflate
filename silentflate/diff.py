@@ -147,9 +147,8 @@ def label_change(before, after, at, resolve=zone, alone=False):
     until_after = current_after.until if current_after else None
     if until_before != until_after or before.tz != after.tz:
         return "SCHEDULE_CHANGED"
-    past_after = {s for s in after.timeline if s.until and s.until < today}
-    if past_after - set(before.timeline):
-        return "VALUE_CHANGED"   # history was rewritten, not only removed
+    # Only what is over differs: old lines removed, or back after the vendor served an
+    # older page again. Nothing in force or still to come changed.
     return "SCHEDULE_TIDIED"
 
 

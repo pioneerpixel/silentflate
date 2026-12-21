@@ -56,6 +56,18 @@ class DiffTest(unittest.TestCase):
         self.assertEqual(label(with_past, v(("1", "2026-01-02"))), "SCHEDULE_TIDIED")
         self.assertEqual(label(with_past, v("1")), "SCHEDULE_TIDIED")
 
+    def test_past_segments_restored(self):
+        """Rule 9 both ways: the old line goes after its end, or comes back. No price moved."""
+        later = datetime(2027, 1, 2, tzinfo=timezone.utc)
+        self.assertEqual(label_change(NOW_AND_NEXT, v("2"), later), "SCHEDULE_TIDIED")
+        self.assertEqual(label_change(v("2"), NOW_AND_NEXT, later), "SCHEDULE_TIDIED")
+        # A real change in the same edit is still labelled as one.
+        dearer = v(("1", None, "2026-12-31"), ("3", "2027-01-01"))
+        self.assertEqual(label_change(v("2"), dearer, later), "PRICE_INCREASE")
+        more = v(("1", None, "2026-12-31"), ("2", "2027-01-01", "2027-01-31"),
+                 ("3", "2027-02-01"))
+        self.assertEqual(label_change(v("2"), more, later), "SCHEDULE_ANNOUNCED")
+
     def test_first_rule_wins(self):
         # The price rises now and a new step is announced: one label, both timelines kept.
         self.assertEqual(label(v("1"), v(("2", None, "2026-12-31"), ("3", "2027-01-01"))),
