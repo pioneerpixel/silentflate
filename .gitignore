@@ -1,0 +1,12 @@
+data/
+export/
+.venv/
+__pycache__/
+*.db
+silentflate.toml
+# Saved vendor pages and local notes; never committed.
+.private/
+# Internal working log; kept local.
+PROGRESS.md
+# Internal task tracker; kept local.
+TASKS.md

@@ -1,0 +1,9 @@
+[Unit]
+Description=Run silentflate every 15 minutes inside watch windows
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+Unit=silentflate-watch.service
+
+[Install]
+WantedBy=timers.target

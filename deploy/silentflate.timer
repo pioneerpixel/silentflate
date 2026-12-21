@@ -1,0 +1,11 @@
+[Unit]
+Description=Run silentflate hourly
+
+[Timer]
+OnCalendar=*-*-* *:17:00
+RandomizedDelaySec=5m
+Persistent=true
+Unit=silentflate.service
+
+[Install]
+WantedBy=timers.target

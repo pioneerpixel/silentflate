@@ -1,0 +1,45 @@
+# silentflate
+
+A change watcher for specific values (prices, limits, dates) on a small set of pages.
+It keeps a verifiable before/after record of each change, sends a Standard Webhooks
+notification and exports static JSON files. See `SPEC.md`.
+
+The rule files for the two pages are in `extractors/`. On Windows, `pip install tzdata` first: the OpenAI page
+states Pacific time, and Windows has no time zone database.
+
+## Install
+
+Python 3.12 or newer and the `git` CLI.
+
+    python -m venv .venv
+    .venv/bin/pip install -r requirements.txt
+    cp silentflate.example.toml silentflate.toml    # then: vim silentflate.toml
+
+## Run
+
+    .venv/bin/python -m silentflate run
+    .venv/bin/python -m silentflate status
+    .venv/bin/python -m silentflate --help
+
+To schedule it, copy the units in `deploy/` to `~/.config/systemd/user/`, adjust the
+paths, then:
+
+    systemctl --user daemon-reload
+    systemctl --user enable --now silentflate.timer silentflate-watch.timer
+    loginctl enable-linger "$USER"
+
+Without lingering, user timers stop when you log out.
+
+To see which scheduled changes will fire on future dates, run this after the first live run. It works on a
+copy of the database and sends nothing. It prints each change with its label and values, and exits 1
+when one differs from what the baseline timelines predict:
+
+    .venv/bin/python deploy/dryrun.py
+
+## Test
+
+    .venv/bin/python -m unittest discover -s tests
+
+On Windows use `.venv\Scripts\python`. The tests use no network. To also run the
+optional tests against saved real pages, set `SILENTFLATE_REAL_FIXTURES` to a folder
+whose subfolders each hold `body.html`.

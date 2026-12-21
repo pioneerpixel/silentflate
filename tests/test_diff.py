@@ -1,0 +1,136 @@
+import json
+import unittest
+from datetime import datetime, timezone
+
+from silentflate.diff import carry, diff_values, label_change, pulled_forward
+from silentflate.model import Segment, Value
+
+from fakes import Harness, page
+
+NOW = datetime(2026, 12, 20, tzinfo=timezone.utc)
+
+
+def v(*segments, kind="price", unit="u", currency="USD", tz=None):
+    built = tuple(Segment(s) if isinstance(s, str) else Segment(*s) for s in segments)
+    return Value("k", kind, unit, currency, tz, built)
+
+
+def label(before, after):
+    return label_change(before, after, NOW)
+
+
+NOW_AND_NEXT = v(("1", None, "2026-12-31"), ("2", "2027-01-01"))
+
+
+class DiffTest(unittest.TestCase):
+    def test_diff_by_key(self):
+        old = {"a": v("1"), "b": v("1"), "c": v("1")}
+        new = {"a": v("1"), "b": v("2"), "d": v("1")}
+        self.assertEqual([(k, b is None, a is None) for k, b, a in diff_values(old, new)],
+                         [("b", False, False), ("c", False, True), ("d", True, False)])
+
+    def test_rules_1_to_5(self):
+        self.assertEqual(label(None, v("1")), "VALUE_ADDED")
+        self.assertEqual(label(v("1"), None), "VALUE_REMOVED")
+        self.assertEqual(label(v("9"), v("10")), "PRICE_INCREASE")   # Decimal, not text order
+        self.assertEqual(label(v("0.75"), v("0.5")), "PRICE_DECREASE")
+        self.assertEqual(label(v("1"), v("2", unit="other")), "VALUE_CHANGED")
+        self.assertEqual(label(v("1"), v("2", currency="EUR")), "VALUE_CHANGED")
+        self.assertEqual(label(v("1"), v("1", currency="EUR")), "VALUE_CHANGED")
+        self.assertEqual(label(v("5", kind="limit"), v("9", kind="limit")), "LIMIT_CHANGE")
+        self.assertEqual(label(v("5", kind="limit"), v("9", kind="limit", unit="x")),
+                         "VALUE_CHANGED")
+        self.assertEqual(label(v("1"), v("free", kind="text")), "VALUE_CHANGED")
+        self.assertEqual(label(v("a", kind="text"), v("b", kind="text")), "VALUE_CHANGED")
+
+    def test_rules_6_to_9(self):
+        self.assertEqual(label(v("1"), NOW_AND_NEXT), "SCHEDULE_ANNOUNCED")
+        changed = v(("1", None, "2026-12-31"), ("3", "2027-01-01"))
+        self.assertEqual(label(NOW_AND_NEXT, changed), "SCHEDULE_CHANGED")
+        moved = v(("1", None, "2027-01-31"), ("2", "2027-02-01"))
+        self.assertEqual(label(NOW_AND_NEXT, moved), "SCHEDULE_CHANGED")
+        self.assertEqual(label(NOW_AND_NEXT, v("1")), "SCHEDULE_WITHDRAWN")
+        self.assertEqual(label(v(("1", None, "2026-12-31")), v(("1", None, "2027-06-30"))),
+                         "SCHEDULE_CHANGED")
+        with_past = v(("9", None, "2026-01-01"), ("1", "2026-01-02"))
+        self.assertEqual(label(with_past, v(("1", "2026-01-02"))), "SCHEDULE_TIDIED")
+        self.assertEqual(label(with_past, v("1")), "SCHEDULE_TIDIED")
+
+    def test_first_rule_wins(self):
+        # The price rises now and a new step is announced: one label, both timelines kept.
+        self.assertEqual(label(v("1"), v(("2", None, "2026-12-31"), ("3", "2027-01-01"))),
+                         "PRICE_INCREASE")
+
+    def test_early_tidy_label(self):
+        # Rule 3a: before 2027-01-01 the expiring line goes and the promised value stays.
+        stepped = v(("2", "2027-01-01", "2027-05-31"), ("3", "2027-06-01"))
+        for after in (v("2"), v(("2", "2027-01-01")), stepped):
+            self.assertEqual(label(NOW_AND_NEXT, after), "SCHEDULE_TIDIED")
+            self.assertEqual(pulled_forward(NOW_AND_NEXT, after, NOW), "2027-01-01")
+        self.assertEqual(carry(NOW_AND_NEXT, v("2"), "2027-01-01").timeline,
+                         NOW_AND_NEXT.timeline)
+        self.assertEqual(carry(NOW_AND_NEXT, stepped, "2027-01-01").timeline,
+                         NOW_AND_NEXT.timeline[:1] + stepped.timeline)
+        # A kept segment that runs past the boundary is cut at its eve.
+        self.assertEqual(carry(v("1"), v("2"), "2027-01-01").timeline,
+                         NOW_AND_NEXT.timeline)
+        # Not an early tidy: another value, a later start, another unit or zone, or the
+        # boundary has passed.
+        self.assertEqual(label(NOW_AND_NEXT, v("3")), "PRICE_INCREASE")
+        # The price in effect now changed too, though the scheduled one is kept.
+        self.assertEqual(label(NOW_AND_NEXT, v(("3", None, "2026-12-31"), ("2", "2027-01-01"))),
+                         "PRICE_INCREASE")
+        self.assertEqual(label(NOW_AND_NEXT, v(("3", "2027-01-01"))), "VALUE_CHANGED")
+        self.assertEqual(label(NOW_AND_NEXT, v(("2", "2027-02-01"))), "VALUE_CHANGED")
+        self.assertEqual(label(NOW_AND_NEXT, v("2", unit="w")), "VALUE_CHANGED")
+        self.assertIsNone(pulled_forward(NOW_AND_NEXT, v("2", tz="Etc/UTC"), NOW))
+        later = datetime(2027, 1, 2, tzinfo=timezone.utc)
+        self.assertIsNone(pulled_forward(NOW_AND_NEXT, v("2"), later))
+        self.assertIsNone(pulled_forward(NOW_AND_NEXT, NOW_AND_NEXT, NOW))
+
+    def test_schedule_crossing(self):
+        h = Harness(self)
+        h.clock.set("2026-12-31T22:00:00+00:00")
+        h.run(page(etag='"1"'))                       # baseline at 23:00
+        unchanged = page("", status=304)
+
+        h.run(unchanged, hours=8)                     # 07:00, still December 31 in the zone
+        self.assertEqual(h.count("changes"), 0)
+
+        h.run(unchanged, hours=2)                     # 09:00, past local midnight
+        rows = h.rows("SELECT * FROM changes")
+        self.assertEqual(len(rows), 1)
+        change = rows[0]
+        self.assertEqual(
+            (change["cause"], change["label"], change["key"]),
+            ("schedule", "PRICE_INCREASE", "alpha-flash/input"))
+        self.assertEqual(change["effective_at"], "2027-01-01T08:00:00Z")
+        self.assertEqual(change["before_json"], change["after_json"])
+        self.assertEqual(json.loads(change["before_segment_json"])["value"], "0.75")
+        self.assertEqual(json.loads(change["after_segment_json"])["value"], "1.5")
+        self.assertEqual(h.events(), ["value.changed"])
+
+        h.run(unchanged)                              # no second record
+        self.assertEqual(h.count("changes"), 1)
+
+        tidied = page().body.decode().replace(
+            "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027.", "$1.50")
+        h.run(page(tidied), page(tidied))
+        latest = h.rows("SELECT cause, label FROM changes ORDER BY detected_at DESC")[0]
+        self.assertEqual((latest["cause"], latest["label"]), ("page_edit", "SCHEDULE_TIDIED"))
+        self.assertEqual(h.count("changes"), 2)
+
+    def test_crossing_is_not_lost_when_the_page_is_edited_in_the_same_run(self):
+        h = Harness(self)
+        h.clock.set("2026-12-31T22:00:00+00:00")
+        h.run(page())
+        tidied = page().body.decode().replace(
+            "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027.", "$1.50")
+        h.run(page(tidied), page(tidied), hours=12)
+        self.assertEqual(
+            sorted((r["cause"], r["label"]) for r in h.rows("SELECT * FROM changes")),
+            [("page_edit", "SCHEDULE_TIDIED"), ("schedule", "PRICE_INCREASE")])
+
+
+if __name__ == "__main__":
+    unittest.main()

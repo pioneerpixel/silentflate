@@ -1,0 +1,11 @@
+[Unit]
+Description=silentflate change watch (all pages)
+
+[Service]
+Type=oneshot
+# Adjust to where the repository is checked out.
+WorkingDirectory=%h/silentflate
+ExecStart=%h/silentflate/.venv/bin/python -m silentflate run
+# Secrets, if any, one NAME=value per line, mode 0600.
+EnvironmentFile=-%h/.config/silentflate/env
+TimeoutStartSec=20min

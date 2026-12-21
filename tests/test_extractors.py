@@ -1,0 +1,282 @@
+"""The two page rule files: on small synthetic markup, and on saved real pages when present."""
+
+import json
+import os
+import re
+import unittest
+from collections import Counter
+from decimal import Decimal
+from html import escape
+from pathlib import Path
+
+from extractors import common, google_pricing, openai_pricing
+from silentflate.extract import run_extraction
+from silentflate.helpers import astro_props, pre_blocks, tables
+from silentflate.model import Segment
+
+AMOUNT = re.compile(r"\$(\d[\d,]*(?:\.\d+)?)")
+
+GOOGLE = """# Pricing
+
+> Starting January 12, 2027, cache writes cost 1.25x the input rate.
+
+## Model One {#model-one}
+
+Batch
+
+<table>
+<tr><th>Feature</th><th>Free Tier</th><th>Paid Tier, per 1M tokens in USD</th></tr>
+<tr><td>Input price</td><td>Not available</td><td>
+
+$0.75 through December 31, 2026.
+$1.50 starting January 1, 2027.
+
+</td></tr>
+<tr><td>Output price</td><td>Free of charge</td><td>
+
+$2.00, prompts <= 200k tokens
+$4.00, prompts > 200k tokens
+
+</td></tr>
+</table>
+"""
+
+
+def run(module, body):
+    rules = type("Rules", (), {"extract": staticmethod(module.extract), "MIN_VALUES": 0})
+    return run_extraction(rules, body)[0]
+
+
+def timeline(values, key):
+    return list(values[key].timeline)
+
+
+class GoogleTest(unittest.TestCase):
+    def test_cells(self):
+        values = run(google_pricing, f"<pre>{escape(GOOGLE)}</pre>")
+        base = "model-one/batch/"
+        self.assertEqual(timeline(values, base + "input-price/paid/price"),
+                         [Segment("0.75", None, "2026-12-31"), Segment("1.5", "2027-01-01")])
+        self.assertEqual(timeline(values, base + "output-price/paid/prompts-upto-200k-tokens"),
+                         [Segment("2")])
+        self.assertEqual(timeline(values, base + "output-price/paid/prompts-over-200k-tokens"),
+                         [Segment("4")])
+        self.assertEqual(timeline(values, base + "output-price/free"),
+                         [Segment("Free of charge")])
+        notice = [v for k, v in values.items() if k.startswith("notices/")]
+        self.assertEqual(notice[0].timeline[0].from_, "2027-01-12")
+
+    def test_google_undated_plus_starting(self):
+        """An announced price next to the undated current one closes the current one;
+        it used to raise "segments overlap" and mark the whole page BROKEN."""
+        cell = "\n\n$0.75 through December 31, 2026.\n$1.50 starting January 1, 2027.\n\n"
+        for announced, expected in (
+            ("\n\n$0.30\n$0.50 starting March 1, 2027.\n\n",
+             [Segment("0.3", None, "2027-02-28"), Segment("0.5", "2027-03-01")]),
+            ("\n\n$0.50 through February 28, 2027.\n$0.30\n\n",
+             [Segment("0.5", None, "2027-02-28"), Segment("0.3", "2027-03-01")]),
+        ):
+            values = run(google_pricing, f"<pre>{escape(GOOGLE.replace(cell, announced))}</pre>")
+            self.assertEqual(timeline(values, "model-one/batch/input-price/paid/price"), expected)
+        clash = "\n\n$0.30\n$0.40\n$0.50 starting March 1, 2027.\n\n"   # still ambiguous
+        with self.assertRaises(Exception):
+            run(google_pricing, f"<pre>{escape(GOOGLE.replace(cell, clash))}</pre>")
+
+    def output_cell(self, lines):
+        """GOOGLE with the paid output-price cell replaced by these lines."""
+        old = "\n\n$2.00, prompts <= 200k tokens\n$4.00, prompts > 200k tokens\n\n"
+        self.assertIn(old, GOOGLE)
+        page = GOOGLE.replace(old, "\n\n" + lines + "\n\n")
+        return run(google_pricing, f"<pre>{escape(page)}</pre>")
+
+    def test_google_operators_keep_prices_apart(self):
+        """slug() drops these signs. The two lines used to share one key,
+        and close_timeline made the second a scheduled price for the first."""
+        base = "model-one/batch/output-price/paid/"
+        for lines, below, above in (
+            ("$2.00, prompts ≤ 200k tokens\n$4.00, prompts ≥ 200k tokens starting March 1, 2027.",
+             "prompts-upto-200k-tokens", "prompts-atleast-200k-tokens"),
+            ("$2.00, prompts < 200k tokens\n$4.00, prompts >= 200k tokens starting March 1, 2027.",
+             "prompts-under-200k-tokens", "prompts-atleast-200k-tokens"),
+        ):
+            values = self.output_cell(lines)
+            self.assertEqual(timeline(values, base + below), [Segment("2")])
+            self.assertEqual(timeline(values, base + above), [Segment("4", "2027-03-01")])
+
+    def test_google_differently_worded_lines_raise(self):
+        for lines in (
+            "$0.10 / $0.70\n$0.90 starting March 1, 2027.",     # a pair next to a single price
+            "$2.00, prompts ⩽ 200k tokens\n$4.00, prompts ⩾ 200k tokens starting March 1, 2027.",
+        ):
+            with self.assertRaisesRegex(Exception, "differently worded"):
+                self.output_cell(lines)
+        # Spacing, plain punctuation and a leading "and" are not wording.
+        values = self.output_cell("$2.00, prompts upto 200k\n"
+                                  "and $3.00  prompts upto 200k starting March 1, 2027.")
+        self.assertEqual(timeline(values, "model-one/batch/output-price/paid/prompts-upto-200k"),
+                         [Segment("2", None, "2027-02-28"), Segment("3", "2027-03-01")])
+
+    def test_google_unread_dates_raise(self):
+        """These used to pass as a new undated price with the date in its
+        key ("…/starting-jan-1-2027"), or put every price on the line in the future."""
+        for lines in (
+            "$0.30\n$0.50 starting March 1st, 2027.",
+            "$0.30\n$0.50 starting 1 March 2027.",
+            "$0.30\n$0.50 effective march 1, 2027.",
+            "$0.30 / $0.50 starting March 1, 2027.",                 # several prices, one date
+            "Free of charge through February 28, 2027.\n$0.50 starting March 1, 2027.",
+        ):
+            with self.subTest(lines=lines), self.assertRaisesRegex(Exception, "date"):
+                self.output_cell(lines)
+        # An undated note next to a price is still left out, and a lower-case month is read.
+        values = self.output_cell("$0.30\n$0.50 starting march 1, 2027.\n"
+                                  "Implicit caching only (explicit caching is not supported).")
+        self.assertEqual(timeline(values, "model-one/batch/output-price/paid/price"),
+                         [Segment("0.3", None, "2027-02-28"), Segment("0.5", "2027-03-01")])
+        # An abbreviated month is read here too, as in parse_timeline.
+        values = self.output_cell("$0.30\n$0.50 starting Jan 1, 2027.")
+        self.assertEqual(timeline(values, "model-one/batch/output-price/paid/price"),
+                         [Segment("0.3", None, "2026-12-31"), Segment("0.5", "2027-01-01")])
+
+    def test_changed_structure_raises(self):
+        other = GOOGLE.replace("Free Tier", "Hobby Tier")
+        with self.assertRaises(Exception):
+            run(google_pricing, f"<pre>{escape(other)}</pre>")
+
+
+def island(component, props):
+    def encode(value):
+        if isinstance(value, list):
+            return [1, [encode(v) for v in value]]
+        if isinstance(value, dict):
+            return [0, {k: encode(v) for k, v in value.items()}]
+        return [0, value]
+    data = json.dumps({k: encode(v) for k, v in props.items()})
+    return (f'<astro-island component-url="/_astro/{component}.x.js" '
+            f'props="{escape(data)}"></astro-island>')
+
+
+def openai_body(table_input="$2.00", row=("model-x", 2, 0.5, 8)):
+    body = ""
+    for tier in ("standard", "fast", "ultrafast", "batch"):
+        body += island("pricing", {"tier": tier, "rows": [list(row)]})
+        body += (f"<astro-island><table><tr><th></th><th>Prompt caching</th></tr><tr><th>Model</th>"
+                 f"<th>Input</th><th>30m write</th></tr><tr><td>model-x</td>"
+                 f"<td>Short {table_input} Long $4.00</td><td>Short $3.00 Long $6.00</td>"
+                 f"</tr></table></astro-island>")
+    body += island("SwitcherSelector", {"id": "ft-pricing",
+                                        "options": [{"value": "standard"}, {"value": "batch"}]})
+    for tier, price in zip(("standard", "batch"), (3, 1.5)):
+        body += f'<div data-content-switcher-pane="true" data-value="{tier}">' + island("pricing", {
+            "expandedQueryParam": "ft-pricing-expanded",
+            "headings": ["Model", "Training", "Input"], "rows": [["model-y", 25, price]]}) + "</div>"
+    return body
+
+
+class NoticesTest(unittest.TestCase):
+    def test_notice_key_collision(self):
+        """The key is the slug's first 80 characters. The saved OpenAI page has two
+        such notices; the later one used to replace the earlier."""
+        short = ("Regional processing endpoints are charged a 10% uplift for models released on or "
+                 "after March 5, 2026.")
+        long = short + " For standalone endpoints, rates are 10% above the global rates."
+        base = common.notices([short])[0].key
+        self.assertEqual(common.notices([long])[0].key, base)     # they collide
+        for paragraphs, expected in (
+            ([long, short, long, short], [(base, long), (base + "-2", short)]),
+            ([short, long], [(base, short), (base + "-2", long)]),        # page order
+            ([short, short], [(base, short)]),                          # one notice, repeated
+            ([short, long, long + " More."],
+             [(base, short), (base + "-2", long), (base + "-3", long + " More.")]),
+        ):
+            found = common.notices(paragraphs)
+            self.assertEqual([(v.key, v.timeline[0].value) for v in found], expected)
+
+
+class OpenAITest(unittest.TestCase):
+    def test_islands_and_tables(self):
+        values = run(openai_pricing, openai_body())
+        self.assertEqual(timeline(values, "flagship/batch/model-x/output"), [Segment("8")])
+        self.assertEqual(timeline(values, "flagship/fast/model-x/input-long"), [Segment("4")])
+        self.assertEqual(timeline(values, "fine-tuning/standard/model-y/input"), [Segment("3")])
+        self.assertEqual(timeline(values, "fine-tuning/batch/model-y/input"), [Segment("1.5")])
+
+    def test_openai_small_and_large_numbers(self):
+        """json.dumps writes these as 5e-05 and 1e+16. repr() kept that form, which is not
+        a price, so the value silently became text and a move across 0.0001 was labelled
+        VALUE_CHANGED, not PRICE_DECREASE."""
+        values = run(openai_pricing, openai_body(row=("model-x", 2, 0.00005, 1e16)))
+        for key, expected in (("flagship/batch/model-x/cached-input", "0.00005"),
+                              ("flagship/batch/model-x/output", "10000000000000000"),
+                              ("flagship/batch/model-x/input", "2")):
+            self.assertEqual((values[key].kind, timeline(values, key)),
+                             ("price", [Segment(expected)]), key)
+
+    def test_disagreement_raises(self):
+        with self.assertRaises(Exception):
+            run(openai_pricing, openai_body(table_input="$2.50"))
+
+    def test_pane_must_match_option_order(self):
+        body = openai_body()
+        for bad in (body.replace('data-value="batch"', 'data-value="flex"'),
+                    body.replace(' data-value="batch"', ""),
+                    body.replace("ft-pricing-expanded", "new-switch-expanded")):
+            with self.assertRaises(Exception):
+                run(openai_pricing, bad)
+
+
+class RealPageTest(unittest.TestCase):
+    """Every dollar amount on a saved page must appear among the extracted values."""
+
+    def bodies(self, vendor):
+        root = os.environ.get("SILENTFLATE_REAL_FIXTURES")
+        found = sorted(Path(root).glob(vendor + "*/body.html")) if root else []
+        if not found:
+            self.skipTest("no saved real page")
+        return [path.read_text(encoding="utf-8") for path in found]
+
+    def amounts(self, values):
+        return Counter(Decimal(s.value) for v in values.values() if v.kind == "price"
+                       for s in v.timeline)
+
+    def test_google(self):
+        for body in self.bodies("google"):
+            markup = "".join(re.findall(r"<table>.*?</table>", "".join(pre_blocks(body)), re.S))
+            on_page = Counter(Decimal(a.replace(",", "")) for a in AMOUNT.findall(markup))
+            self.assertEqual(self.amounts(run(google_pricing, body)), on_page)
+
+    def test_openai_tier_from_pane(self):
+        opening = re.compile(r'<div data-content-switcher-pane="true" data-value="([a-z]+)"')
+        for body in self.bodies("openai"):
+            names = [m.group(1) for m in opening.finditer(body)]
+            self.assertIn("batch", names)
+            order = iter(reversed(names))
+            swapped = opening.sub(
+                lambda m: m.group(0).replace(f'"{m.group(1)}"', f'"{next(order)}"'), body)
+            self.assertNotEqual(swapped, body)
+            with self.assertRaises(Exception):
+                run(openai_pricing, swapped)
+
+    def test_openai(self):
+        for body in self.bodies("openai"):
+            on_page = []
+
+            def walk(node):
+                if isinstance(node, dict):
+                    node = list(node.values())
+                if isinstance(node, list):
+                    for item in node:
+                        walk(item)
+                elif isinstance(node, (int, float)) and not isinstance(node, bool):
+                    on_page.append(Decimal(repr(node)))
+                elif isinstance(node, str):
+                    on_page.extend(Decimal(a.replace(",", "")) for a in AMOUNT.findall(node))
+
+            for props in astro_props(body, r"/pricing\."):
+                walk([props.get("rows"), props.get("groups")])
+            walk(tables(body))
+            self.assertEqual(set(on_page) - set(self.amounts(run(openai_pricing, body))), set())
+
+
+if __name__ == "__main__":
+    unittest.main()

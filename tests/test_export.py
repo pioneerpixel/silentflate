@@ -1,0 +1,316 @@
+import dataclasses
+import json
+import os
+import subprocess
+import types
+import unittest
+from unittest import mock
+
+import demo_extractor
+from silentflate.export import GitPublisher, PublishError, run_export
+from silentflate.pipeline import load_snapshot, verify
+from silentflate.records import carried_values
+
+from fakes import Harness, PAGE_URL, fake_zone, fixture, page
+
+DEARER = fixture("pricing.html").replace("$3.00", "$3.50")
+FIELDS = {"id", "vendor", "page_id", "source_url", "key", "label", "kind", "unit", "currency",
+          "before", "after", "direction", "effective_date", "tz", "boundary_basis", "status",
+          "evidence"}
+
+
+class ExportTest(unittest.TestCase):
+    def setUp(self):
+        self.h = Harness(self)
+
+    def read(self, name):
+        return json.loads((self.h.config.export_dir / name).read_bytes())
+
+    def export(self, publisher=None):
+        return run_export(self.h.db, self.h.config, self.h.clock, publisher, resolve=fake_zone)
+
+    def test_deadlines(self):
+        h = self.h
+        h.run(page())
+        document = self.read("deadlines.json")
+        self.assertEqual(document["schema"], "silentflate.deadlines/1")
+        self.assertEqual(document["as_of"], "2026-12-20T13:00:00Z")
+        item = document["items"][0]
+        self.assertEqual(set(item), FIELDS)
+        self.assertEqual(
+            (item["id"], item["before"], item["after"], item["direction"], item["status"]),
+            ("demo:alpha-flash/input:2027-01-01", "0.75", "1.5", "increase", "upcoming"))
+        self.assertEqual((item["source_url"], item["tz"], item["boundary_basis"]),
+                         (PAGE_URL, "America/Los_Angeles", "America/Los_Angeles"))
+        self.assertEqual(set(item["evidence"]), {"raw_sha256", "fetched_at", "archive_url"})
+        raw = (h.config.export_dir / "deadlines.json").read_bytes()
+        self.assertTrue(raw.endswith(b"}\n"))
+        self.assertIn(b'\n  "as_of"', raw)
+
+    def test_sorting_window_and_expiry(self):
+        body = fixture("pricing.html").replace(
+            "$2.50", "$2.50 through March 1, 2027.").replace(
+            "$10.00", "$9 through January 1, 2026. / $10 starting January 2, 2026.")
+        self.h.run(page(body))
+        items = self.read("deadlines.json")["items"]
+        self.assertEqual([(i["effective_date"], i["key"]) for i in items],
+                         [("2027-01-01", "alpha-flash/input"), ("2027-03-02", "beta-pro/input")])
+        self.assertEqual((items[1]["before"], items[1]["after"], items[1]["direction"]),
+                         ("2.5", None, None))
+
+    def test_deadline_survives_tidy(self):
+        h = self.h
+        h.run(page())
+        baseline = self.read("deadlines.json")["items"][0]
+        h.clock.set("2027-01-01T08:00:00+00:00")     # 2027-01-01 01:00 Pacific
+        h.run(page())                                # the schedule change
+        tidied = fixture("pricing.html").replace(
+            "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027.", "$1.50")
+        h.run(page(tidied), page(tidied))
+        self.assertEqual(
+            [(r["cause"], r["label"]) for r in h.rows("SELECT * FROM changes ORDER BY rowid")],
+            [("schedule", "PRICE_INCREASE"), ("page_edit", "SCHEDULE_TIDIED")])
+
+        def check():
+            items = self.read("deadlines.json")["items"]
+            self.assertEqual([i["id"] for i in items], [baseline["id"]])
+            item = items[0]
+            self.assertEqual(set(item), FIELDS)
+            self.assertEqual((item["before"], item["after"], item["direction"], item["status"]),
+                             ("0.75", "1.5", "increase", "in_effect"))
+            self.assertEqual(item["evidence"], baseline["evidence"])
+
+        check()
+        h.run(page(tidied), hours=24 * 89)
+        check()
+        h.run(page(tidied), hours=24 * 2)
+        self.assertEqual(self.read("deadlines.json")["items"], [])
+
+    def test_early_tidy(self):
+        """SPEC 10.3: a tidy before the boundary that only brings the scheduled value
+        forward is a tidy; the old line stays in force until the boundary, which fires as
+        usual, and the deadline stays exported throughout."""
+        line = "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027."
+        steps = {
+            "undated": ["$1.50"],
+            "dated": ["$1.50 starting January 1, 2027."],
+            "both in turn": ["$1.50 starting January 1, 2027.", "$1.50"],
+        }
+        for name, tidies in steps.items():
+            with self.subTest(name):
+                h = Harness(self)
+
+                def deadline(status, h=h):
+                    items = json.loads(
+                        (h.config.export_dir / "deadlines.json").read_bytes())["items"]
+                    self.assertEqual([i["id"] for i in items], [stated["id"]])
+                    item = items[0]
+                    self.assertEqual(
+                        (item["before"], item["after"], item["direction"], item["status"]),
+                        ("0.75", "1.5", "increase", status))
+                    self.assertEqual({k: item["evidence"][k] for k in stated_evidence},
+                                     stated_evidence)
+
+                h.run(page(etag='"0"'))
+                original = h.state()["baseline_snapshot_id"]
+                stated = json.loads(
+                    (h.config.export_dir / "deadlines.json").read_bytes())["items"][0]
+                stated_evidence = {k: stated["evidence"][k] for k in ("raw_sha256",
+                                                                      "fetched_at")}
+                # Fetched at 2027-01-01T00:00Z, 16:00 on December 31 in the page's zone.
+                h.clock.set("2026-12-31T23:00:00+00:00")
+                for number, tidy in enumerate(tidies, 1):
+                    body = fixture("pricing.html").replace(line, tidy)
+                    h.run(page(body, etag=f'"{number}"'), page(body, etag=f'"{number}"'))
+                    deadline("upcoming")
+                edits = h.rows("SELECT * FROM changes ORDER BY rowid")
+                self.assertEqual([(r["cause"], r["label"], r["key"]) for r in edits],
+                                 [("page_edit", "SCHEDULE_TIDIED", "alpha-flash/input")]
+                                 * len(tidies))
+                self.assertEqual(edits[0]["effective_at"], "2027-01-01T00:00:00Z")
+
+                h.clock.set("2027-01-01T09:00:00+00:00")
+                h.run(page("", status=304))                     # 10:00Z, 02:00 Pacific
+                h.run(page("", status=304))                     # no second record
+                rows = h.rows("SELECT * FROM changes WHERE cause = 'schedule'")
+                self.assertEqual(len(rows), 1)
+                change = rows[0]
+                self.assertEqual((change["label"], change["effective_at"]),
+                                 ("PRICE_INCREASE", "2027-01-01T08:00:00Z"))
+                self.assertEqual(json.loads(change["before_segment_json"])["value"], "0.75")
+                self.assertEqual(json.loads(change["after_segment_json"])["value"], "1.5")
+                self.assertEqual((change["before_snapshot_id"], change["after_snapshot_id"]),
+                                 (original, h.state()["baseline_snapshot_id"]))
+                self.assertEqual(h.events(), ["value.changed"] * (len(tidies) + 1))
+                deadline("in_effect")
+                self.assertEqual(verify(h.deps)[0], [])
+                # A value that changed without a page edit (an extractor update) no longer
+                # holds what the tidy left, so nothing is carried for it.
+                values = load_snapshot(h.db, h.state()["baseline_snapshot_id"]).values
+                key = "alpha-flash/input"
+                self.assertEqual(list(carried_values(h.db, "demo", values, fake_zone)), [key])
+                moved = {key: dataclasses.replace(values[key], unit="per 1K tokens")}
+                self.assertEqual(carried_values(h.db, "demo", moved, fake_zone), {})
+
+    def test_early_edit_to_another_value(self):
+        """Not an early tidy: the page now gives a value the schedule never promised."""
+        h = self.h
+        h.run(page(etag='"0"'))
+        h.clock.set("2026-12-31T23:00:00+00:00")
+        body = fixture("pricing.html").replace(
+            "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027.", "$1.75")
+        h.run(page(body, etag='"1"'), page(body, etag='"1"'))
+        h.clock.set("2027-01-01T09:00:00+00:00")
+        h.run(page("", status=304))
+        self.assertEqual(
+            [(r["cause"], r["label"], r["effective_at"])
+             for r in h.rows("SELECT * FROM changes ORDER BY rowid")],
+            [("page_edit", "PRICE_INCREASE", "2027-01-01T00:00:00Z")])
+        self.assertEqual(self.read("deadlines.json")["items"], [])
+
+    def test_renamed_key_is_one_deadline(self):
+        h = self.h
+        h.run(page())
+        h.clock.set("2027-01-01T08:00:00+00:00")
+        h.run(page())
+
+        def renamed(body):
+            return [dataclasses.replace(v, key=v.key.replace("alpha-flash/", "alpha/"))
+                    for v in demo_extractor.extract(body)]
+
+        h.deps.load_rules = lambda name: types.SimpleNamespace(
+            EXTRACTOR_VERSION="demo-2", MIN_VALUES=1, extract=renamed,
+            VOLATILE_KEYS=demo_extractor.VOLATILE_KEYS)
+        h.run(page())
+        self.assertEqual([i["id"] for i in self.read("deadlines.json")["items"]],
+                         ["demo:alpha/input:2027-01-01"])
+
+    def test_unchanged_data_gives_identical_bytes(self):
+        h = self.h
+        h.run(page())
+        h.run(page(DEARER), page(DEARER))
+        changes = self.read("changes.json")
+        self.assertEqual(changes["schema"], "silentflate.changes/1")
+        self.assertEqual(changes["as_of"], changes["changes"][0]["detected_at"])
+        self.assertEqual(changes["changes"][0]["before"]["timeline"][0]["value"], "3")
+        self.assertIsNone(changes["changes"][0]["evidence"]["archive_url"])
+
+        def files():
+            return [(f.name, f.read_bytes(), f.stat().st_mtime_ns)
+                    for f in sorted(h.config.export_dir.iterdir())]
+
+        before = files()
+        h.run(page(DEARER), hours=30)
+        self.assertEqual(files(), before)
+        self.assertEqual(self.export(), [])
+
+        h.run(page(DEARER), hours=24 * 12)           # the date passes
+        self.assertEqual(self.read("deadlines.json")["items"][0]["status"], "in_effect")
+
+    def test_failed_publish_is_retried(self):
+        h = self.h
+        h.run(page(), publish=False)
+        h.publisher.failures.append(PublishError("down"))
+        with self.assertRaises(PublishError):
+            self.export(h.publisher)
+        self.assertEqual(self.export(h.publisher), [])
+        self.assertEqual(len(h.publisher.published), 1)
+        self.export(h.publisher)
+        self.assertEqual(len(h.publisher.published), 1)
+
+    def test_git_publish(self):
+        root = self.h.dir
+        patcher = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull,
+                                               "GIT_CONFIG_NOSYSTEM": "1"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        def git(folder, *args):
+            return subprocess.run(
+                ["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@localhost",
+                 *args], check=True, capture_output=True, text=True).stdout.strip()
+
+        remote, clone = root / "remote.git", root / "site"
+        git(root, "init", "--bare", "--initial-branch=main", str(remote))
+        git(root, "clone", str(remote), str(clone))
+        (clone / "index.html").write_text("site\n")
+        git(clone, "add", "index.html")
+        git(clone, "commit", "-m", "start")
+        git(clone, "push", "-u", "origin", "HEAD:main")
+        (clone / "draft.txt").write_text("not ours\n")
+        (clone / "index.html").write_text("edited by someone\n")
+        git(clone, "add", "draft.txt")
+
+        publisher = GitPublisher(clone, "data/silentflate", "main",
+                                 "silentflate <silentflate@localhost>")
+
+        def files(*ids):
+            changes = [{"change_id": i, "label": "do not quote"} for i in ids]
+            return {"changes.json": json.dumps({"changes": changes}).encode(),
+                    "deadlines.json": b"{}\n"}
+
+        publisher.publish(files("a", "b"))
+        self.assertEqual(git(remote, "log", "-1", "--format=%B|%an <%ae>", "main"),
+                         "silentflate: update deadlines (2 new changes)\n"
+                         "|silentflate <silentflate@localhost>")
+        self.assertEqual(
+            git(remote, "show", "--name-only", "--format=", "main").split(),
+            ["data/silentflate/changes.json", "data/silentflate/deadlines.json"])
+        publisher.publish(files("a", "b"))           # idempotent
+        self.assertEqual(git(remote, "rev-list", "--count", "main"), "2")
+
+        # A push that fails is retried by the next publish.
+        hook = remote / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n", newline="\n")
+        hook.chmod(0o755)
+        with self.assertRaises(PublishError):
+            publisher.publish(files("a", "b", "c"))
+        hook.unlink()
+        publisher.publish(files("a", "b", "c"))
+        self.assertEqual(git(remote, "rev-list", "--count", "main"), "3")
+        self.assertIn("(1 new changes)", git(remote, "log", "-1", "--format=%s", "main"))
+
+        other = root / "other"
+        git(root, "clone", str(remote), str(other))
+
+        def elsewhere(name):
+            (other / name).write_text("x\n")
+            git(other, "pull", "--ff-only")
+            git(other, "add", name)
+            git(other, "commit", "-m", name)
+            git(other, "push")
+
+        # A failed push, then someone else pushes: our unpushed export is redone on top.
+        hook.write_text("#!/bin/sh\nexit 1\n", newline="\n")
+        hook.chmod(0o755)
+        with self.assertRaises(PublishError):
+            publisher.publish(files("a", "b", "c", "e"))
+        hook.unlink()
+        elsewhere("w")
+        publisher.publish(files("a", "b", "c", "e"))
+        self.assertEqual(git(remote, "log", "-2", "--format=%s", "main").splitlines(),
+                         ["silentflate: update deadlines (1 new changes)", "w"])
+        self.assertEqual((clone / "index.html").read_text(), "edited by someone\n")
+
+        # Any other unpushed commit is left for a person; nothing is forced.
+        elsewhere("x")
+        git(clone, "commit", "-m", "local only", "--", "index.html")
+        head = git(remote, "rev-parse", "main")
+        with self.assertRaises(PublishError):
+            publisher.publish(files("a", "b", "c", "d"))
+        self.assertEqual(git(remote, "rev-parse", "main"), head)
+
+        with self.assertRaises(PublishError):
+            GitPublisher(clone, "d", "other", "s <s@localhost>").publish(files())
+
+    def test_publish_failure_exits_1(self):
+        h = Harness(self, export={"git": {"enabled": True, "repo_path": "unused"}})
+        h.publisher.failures.append(PublishError("no network"))
+        with self.assertLogs("silentflate", "ERROR"):
+            self.assertEqual(h.run(page()), 1)
+        self.assertEqual(h.run(page()), 0)
+        self.assertEqual(len(h.publisher.published), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

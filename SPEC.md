@@ -1,0 +1,724 @@
+# silentflate: specification
+
+Status: v1.1, 2026-12-20. Scope: the core pipeline. The two real extractors come in a later stage. v1.1 adds, after the
+second review: extractor updates re-derive the baseline (§6.2), `close_timeline` (§6.3), a delivery pass that stops on
+the first failure (§12.1), and deadlines kept after a vendor tidies (§12.3). After the third review, a version bump
+can accept renamed keys despite the mass-removal guard (§6.2 step 3).
+
+silentflate watches a small set of vendor pages and detects changes in specific values: prices, limits and dates. For each
+change it keeps a verifiable before/after record and sends a notification. It also exports static JSON files for a static
+deadline site.
+
+Requirement words: MUST, MUST NOT and SHOULD carry their RFC 2119 meaning.
+
+---
+
+## 1. Scope
+
+In scope:
+- the generic core: fetch, store raw, extract, canonicalize, hash, diff, confirm, store, notify, archive, export;
+- one extractor rule file per page;
+- a CLI;
+- systemd units for the Linux box;
+- tests against saved HTML fixtures, using one throwaway extractor.
+
+First pages, with their extractors written in a later stage:
+
+| page_id | vendor | URL |
+|---|---|---|
+| `openai-pricing` | openai | https://developers.openai.com/api/docs/pricing |
+| `google-pricing` | google | https://aistudio.google.com/docs/pricing |
+
+Out of scope: browser rendering, screenshots, LLM summaries, subscribers and billing, Slack and CRM, a browser extension,
+email, and any pages beyond these two.
+
+## 2. Principles
+
+1. **Deterministic first.** The pipeline hashes extracted values, never whole pages. The same input bytes, extractor
+   version and clock MUST give the same records, hashes and exports.
+2. **Local snapshots are the source of truth.** Every fetched body is stored raw, with its timestamp and SHA-256. Any
+   record can be re-derived from those raw bodies (`silentflate verify`).
+3. **Fetched page text is data, never instructions.** Nothing from a page is executed, evaluated, used as a template or
+   followed as a link. It is never put into a commit message or a shell command. It appears only as escaped data in
+   JSON, SQLite and webhook payloads.
+4. **Polite and honest fetching.** The pipeline respects robots.txt by intent and identifies itself honestly. It makes
+   one fetch per page per run, with one confirmation re-fetch allowed only when a change is detected (§7.4). It uses a
+   conditional GET where the server supports it. It MUST NOT reach a disallowed URL by any side route, such as mirrors,
+   caches, archive copies or alternative hosts.
+5. **Standard library first.** Python 3.12+. Dependencies MUST be justified in this file: an industry standard, not
+   worth re-implementing, and low overhead. Current list:
+   - `protego` (pinned in `requirements.txt`): Scrapy's pure-Python robots.txt parser, which implements RFC 9309 parsing
+     and matching (longest match, `*` and `$`). Hand-rolled matchers get the edge cases wrong (CPython releases
+     differ: older `urllib.robotparser` versions are first-match). It has no dependencies of its own.
+   - The `git` CLI, used by the export step (§12.3). It is the standard tool for the job and is already on the box.
+
+   Install with `python -m venv .venv && .venv/bin/pip install -r requirements.txt`. `.venv/` is git-ignored.
+6. **Generic core, page-specific rule files.** No page-specific logic lives in `silentflate/`. Everything that knows
+   about one page lives in `extractors/<page_id>.py`.
+7. **Functional core, imperative shell.** Parsing, canonicalization, hashing, diffing, labelling and export rendering are
+   pure functions. Network, filesystem, database, clock and `git` sit behind small interfaces (§15), so tests use fakes
+   and a later move to Cloudflare can swap the adapters.
+
+## 3. Layout
+
+```
+silentflate/            core package (python -m silentflate)
+  __main__.py, cli.py   CLI entry (§13)
+  config.py             TOML config via tomllib (§14)
+  model.py              dataclasses: RawValue, Value, Segment, Snapshot, Change, Incident, FetchResult
+  clock.py              Clock interface + system clock
+  robots.py             robots.txt fetch, status rules and cache; matching via protego (§7.2)
+  fetch.py              Fetcher interface + urllib implementation (§7)
+  rawstore.py           content-addressed raw body store (§9.1)
+  helpers.py            generic extraction helpers for rule files (§6.3)
+  extract.py            loads and runs a rule file, validates its output (§6)
+  canon.py              canonicalization (§5)
+  merkle.py             leaf, node and root hashes (§8)
+  diff.py               leaf diff, labels, schedule evaluation (§10)
+  db.py                 SQLite adapter, schema, D1-safe batch writes (§9.2)
+  pipeline.py           per-page run, guards, confirmation, commit (§11)
+  notify.py             Standard Webhooks signing, outbox delivery (§12.1)
+  archive.py            Save Page Now client (§12.2)
+  export.py             deterministic JSON export + git publish (§12.3)
+extractors/             one rule file per page (later stage)
+tests/                  unittest suites; fixtures/ holds small synthetic HTML (§16)
+deploy/                 silentflate.service, silentflate.timer, silentflate-watch.timer
+silentflate.example.toml
+```
+
+Runtime data lives in `data/` (database and raw bodies) and `export/`. Both are git-ignored.
+
+## 4. Data model
+
+### 4.1 Keys
+
+A value key is a path of segments joined by `/`. Each segment matches `[a-z0-9][a-z0-9._-]*`. Example:
+`gemini-3.8-flash/standard/paid/input`. Every segment but the last names a section, which is used by the Merkle tree
+(§8). Keys MUST be unique within one extraction. A duplicate key is an extractor error (§11.3).
+
+### 4.2 Values and timelines
+
+Every watched value is a **timeline**: one or more segments, each holding a value and the dates it applies on.
+
+```
+Segment = { value: str, from: "YYYY-MM-DD" | null, until: "YYYY-MM-DD" | null }   # both bounds inclusive
+Value   = { key, kind, unit, currency, tz, timeline: [Segment, ...], label }
+```
+
+- `kind` is one of `price`, `limit`, `date`, `text`.
+- `unit` is free text from a small vocabulary chosen by the extractor (e.g. `per_1m_tokens`), or null. `currency` is an
+  ISO 4217 code or null.
+- `tz` is the IANA time zone the page states for its dates (e.g. "(Pacific time)" gives `America/Los_Angeles`), or null
+  when the page states none. The pipeline MUST NOT guess a time zone. Null is recorded as null.
+- `label` is a human-readable name for exports (e.g. "Gemini 3.8 Flash, input, paid tier"). It is not hashed.
+- A value with no dates has one segment, `{value, from: null, until: null}`.
+- Segments are sorted by `from` (null first) and MUST NOT overlap. Overlap is an extractor error.
+
+Example from today's Google page:
+`$0.75 through December 31, 2026. / $1.50 starting January 1, 2027.` becomes
+`[{value:"0.75", from:null, until:"2026-12-31"}, {value:"1.5", from:"2027-01-01", until:null}]`.
+
+**Effective value.** At instant *t*, the effective value is the segment whose date range contains the calendar date of
+*t* in the value's `tz`, or in UTC when `tz` is null. When `tz` is null, records and exports carry `tz: null` and
+`boundary_basis: "UTC"`, so the assumption stays visible.
+
+### 4.3 Records
+
+- **Snapshot**: one confirmed extraction of one page. It holds the page id, fetch id, raw SHA-256, extractor version,
+  root hash, value count and all values.
+- **Change**: one changed key. It holds the vendor, page, key, label (§10.2), cause (`page_edit` or `schedule`),
+  detected_at, effective_at, the before and after Values (null when absent), both snapshot ids, both raw SHA-256s and
+  the archive URL. `change_id` = first 32 hex characters of
+  SHA-256(`page_id|key|before_leaf|after_leaf|cause|effective_at`), so re-running the same input never duplicates a
+  record.
+- **Incident**: a page-level event that is not a value change: `EXTRACTOR_BROKEN`, `SOURCE_DEGRADED`,
+  `SOURCE_RECOVERED`, `POSSIBLE_AB`, `BLOCKED_BY_ROBOTS`, `EXTRACTOR_UPDATED`.
+
+All timestamps are ISO-8601 UTC text, `YYYY-MM-DDTHH:MM:SSZ`. All prices and numbers are decimal strings, never floats.
+
+## 5. Canonicalization
+
+`canon.py` applies these steps, in order, to every text field of a RawValue before it becomes a Value:
+
+1. Unicode NFKC.
+2. Map curly single and double quotes to `'` and `"`, map the dashes U+2010–U+2015 and U+2212 to `-`, and map NBSP and
+   other `Zs` spaces to U+0020.
+3. Collapse whitespace runs to one space and strip the ends.
+4. `price` and `limit` values: strip the currency symbol and thousands separators, parse with `decimal.Decimal`, and
+   render the normalized form in fixed-point notation (`"0.750"` becomes `"0.75"`, `"1,000,000"` becomes `"1000000"`,
+   `"2.50"` becomes `"2.5"`). A value that does not parse is kept as text, and its kind becomes `text`. The kind is
+   recorded, and the change is never silently dropped.
+5. Dates are rendered as `YYYY-MM-DD`.
+6. **Masking.** A rule file MAY declare `VOLATILE_KEYS`, regexes matched against keys. Matching values are stored but
+   left out of hashing and diffing, for things like "last updated" stamps and build ids. The mechanism is in the core;
+   the patterns live in the rule file. Neither first page has such a stamp today.
+
+The canonical string of a Value is its JSON with sorted keys, no insignificant whitespace and `ensure_ascii=False`,
+over `{currency, kind, timeline, tz, unit}`; `label` is excluded. Every scalar is a string or null, so this output is
+the same as RFC 8785 (JCS) for these objects without implementing JCS's number rules.
+
+## 6. Extractor rule files
+
+### 6.1 Contract
+
+`extractors/<page_id>.py` is trusted code in this repository and is loaded by module name from the config. It defines:
+
+```python
+EXTRACTOR_VERSION: str            # bump on any change in output
+MIN_VALUES: int                   # fewer values than this = broken (§11.3)
+VOLATILE_KEYS: list[str] = []     # optional masking regexes (§5)
+def extract(body: str) -> list[RawValue]: ...
+```
+
+`extract` MUST be pure: no network, files or clock. It receives the decoded body and returns RawValues: key, kind,
+unit, currency, tz, label, plus either `text` (to be parsed with `helpers.parse_timeline`) or `timeline`. It MUST raise,
+not return partial output, when the page structure it expects is missing.
+
+### 6.2 Extractor version changes
+
+When `EXTRACTOR_VERSION` differs from the baseline's, the pipeline separates the rule-file edit from vendor edits:
+
+1. It re-extracts the **baseline's own raw body** with the new rule file. If that succeeds, it writes a `rebaseline`
+   snapshot from it: same `raw_sha256` and `fetch_id` as the old baseline, the new extractor version, the new root. It
+   logs an `EXTRACTOR_UPDATED` incident listing the keys that appeared, disappeared or changed between the two
+   extractions of that same body. No change records are written for it, since the vendor changed nothing. It also
+   drops the stored validators (§7.1). They may come from a later body that the old rule file read as unchanged but
+   the new one reads differently, and a 304 to them would stand for that body. Until a body is accepted again,
+   requests are unconditional.
+2. The current fetch is then compared with that re-derived baseline exactly as in §11.1 steps 5–8: the mass-removal
+   guard (with the exception in step 3), the confirmation re-fetch and `page_edit` change records all apply. A vendor
+   edit made while the page was
+   BROKEN, or in the same hour as the rule-file edit, is therefore still recorded and alerted.
+3. Guard exception: the re-derived baseline still has the old keys. When the vendor renamed more than half of them
+   (keys come from anchors and wording), the mass-removal guard would trip on every run, and a version bump, the way
+   to accept a redesign, could not end BROKEN. So in a run where step 1 succeeded, a current body that extracts
+   cleanly (at least `MIN_VALUES` values, valid keys, no duplicates or overlaps) and is not shrunk (§11.2), but trips
+   the mass-removal guard against the re-derived baseline, is not BROKEN. It is confirmed by the normal re-fetch
+   (§7.4), even when the page is already BROKEN:
+   - Confirmed: the step 4 fallback. A `rebaseline` snapshot of the current body, with the current fetch's
+     `fetch_id`; no change records. A second `EXTRACTOR_UPDATED` incident lists the keys that appeared, disappeared or
+     changed against the re-derived baseline, with `"guard_tripped": true` and the guard's `reason`. Vendor value
+     edits may be hidden among them, as in step 4. Coming back from an alerted BROKEN state sends `source.recovered`
+     once (§11.4).
+   - Not confirmed: the usual `POSSIBLE_AB` rules of §7.4. The re-derived baseline stays. A page that was BROKEN
+     stays BROKEN, with no `source.recovered`, because mixed evidence is not a recovery; a later bump retries once the
+     vendor serves one page steadily. A page that was not BROKEN is handled like any candidate.
+
+   Runs without a version change keep the guard unchanged. A rule file that changes its own key scheme does not
+   trip the guard, since step 1 gives the baseline the new keys too.
+4. Fallback: if the new rule file cannot read the old baseline body (for example, the fix is for a redesign), the
+   pipeline re-baselines on the current body and writes no change records, as before. The `EXTRACTOR_UPDATED` incident
+   then carries `"baseline_reextracted": false` and lists the differences against the old baseline, because vendor
+   changes may be hidden among them. Its `reason` gives the failure as `"<exception type>: <message>"` (at most 300
+   characters), so that a storage fault (an unreadable raw body, a missing fetch row) or a rule-file bug is not
+   mistaken for the expected case, where the new rules cannot read the old layout.
+
+`verify` (§13) checks every snapshot's `raw_sha256` and root against its fetch row, `rebaseline` snapshots included.
+The one exception is a snapshot re-derived in step 1. It shares an older fetch, whose row keeps the root that the old
+extractor produced at fetch time. For it, `verify` requires another snapshot of the same fetch whose root matches the
+row (the one first made from that fetch). The re-derived root itself is proven only by re-extraction, while its
+extractor version is current.
+
+### 6.3 Generic helpers (`helpers.py`)
+
+These are pure functions with no page knowledge, written for the structures the research found:
+- `html_text(body, selector)`: text of the elements matching a small tag, id or class selector, using `html.parser`.
+- `pre_blocks(body)`: unescaped text of `<pre>` elements.
+- `tables(markup)`: parse `<table>` markup into rows of cell text, keeping header cells. Works on the unescaped
+  `<pre>` content (a two-pass parse).
+- `markdown_sections(text)`: split Markdown into `(heading, anchor, body)` from `## Title {#anchor}` headings.
+- `astro_props(body, component_pattern)`: find `<astro-island>` elements whose `component-url` matches, HTML-unescape
+  `props` and decode Astro's `[tag, value]` serialization (tag 0 is a plain value, tag 1 an array; anything else raises).
+  `astro_islands(body, component_pattern, wrapper)` does the same and also returns each island's enclosing `wrapper`
+  attribute. With `exact=True`, JSON numbers with a fraction or exponent are decoded as `Decimal`, so that a rule
+  file can write them in fixed point (§5): a float's `repr` gives `5e-05`, which is not a number there.
+- `parse_timeline(text)`: parse English dated-value phrases (`X through <Month D, YYYY>.`,
+  `X starting <Month D, YYYY>.`, `X until …`, `X from …`, and an undated `X`) into Segments. The month may be
+  abbreviated (`Jan 1, 2027`, `Sept. 30, 2027`). Unknown dated phrasing (something date-shaped outside those forms)
+  raises; a bare number such as `2000` or a keyword without a date is a plain value. One undated value may sit next
+  to a dated one, separated by ` / ` before a currency amount: `$0.30 / $0.50 starting March 1, 2027.` or
+  `$0.50 through February 28, 2027. / $0.30`. `close_timeline` then closes it (0.30 until 2027-02-28). Other
+  slashes belong to a value (`$1 / 1M tokens`). With two or more undated values nothing is closed, so validation
+  reports the overlap.
+- `DATE` and `parse_date(text)`: the date pattern of those phrases (full or abbreviated month) and its ISO date,
+  with month names matched by the helper rather than by locale-dependent `strptime`. Rule files that read their own
+  date phrases use them, so that both accept the same dates.
+- `DATEISH_RE`: the "date-shaped" test that `parse_timeline` uses: a month name or abbreviation next to a number,
+  ISO or slash dates, or a date word (starting, effective, by, …) before a month or year. A rule file that reads its
+  own date phrases MUST raise when it matches what is left of a value after the recognised phrases are removed, so
+  that unknown dated wording breaks the page instead of becoming an undated value.
+- `close_timeline(segments)`: close the one open-ended undated segment of a value against its dated neighbours. With
+  one undated segment `X` and dated segments that only start (`Y starting D`), `X` becomes `until D−1`. With dated
+  segments that only end (`Y through D`), `X` becomes `from D+1`. Anything else is returned unchanged, so a real
+  overlap still fails validation (§4.2). Vendors often announce a new price next to an undated current one
+  ("$0.30" / "$0.50 starting March 1, 2027"). Without this, the announcement itself would mark the page BROKEN.
+- `slug(text)`: build a key segment from text.
+
+## 7. Fetching
+
+### 7.1 Requests
+
+- `urllib.request` over HTTPS only. The User-Agent is `silentflate/<version> (+https://github.com/pioneerpixel/silentflate)`.
+  No other identity is sent.
+- Headers: `Accept: text/html`, `Accept-Encoding: gzip` (decompressed with `gzip`). On a normal fetch, also
+  `If-None-Match` and `If-Modified-Since` from the last accepted 200 response (one the baseline stands for; see also
+  §6.2 step 1), each only when that response carried it. Per
+  RFC 9110 §13.1.3 the server ignores `If-Modified-Since` when `If-None-Match` is present, so sending both is harmless.
+  Validators are echoed byte for byte. Weak ETags are fine, since `If-None-Match` uses weak comparison (§13.1.2).
+- Timeout 30 s. Maximum decoded body 5 MiB. Larger bodies are an error.
+- Up to 5 redirects. Each target MUST be HTTPS and MUST pass the robots check. A redirect to a different host is
+  recorded in the fetch row. `If-None-Match` and `If-Modified-Since` go only to the requested URL, never to a
+  redirect target, since they describe the requested URL's last body.
+- Body decoding: the charset from Content-Type, else UTF-8 with `errors="replace"`. The raw bytes are stored before
+  decoding.
+- **304**: no new raw body. The fetch row points at the previous raw SHA-256, and the previous snapshot stands.
+  Extraction is skipped; the schedule evaluation (§10.3) still runs.
+
+What the first pages support today: OpenAI sends a weak ETag and Last-Modified, so 304s are expected between deploys.
+Google sends neither and returns `Cache-Control: no-store`, so every Google run is a full fetch of about 27 KB.
+
+### 7.2 robots.txt (RFC 9309)
+
+- Fetch `https://<host>/robots.txt` at most once per 24 h per host, and cache the result in the database.
+- Group selection: the group whose product token matches `silentflate` case-insensitively, else the `*` group.
+- Matching: **longest match wins; on equal length, `Allow` wins**, with `*` and `$` supported. This is done by
+  `protego` (§2.5), not by `urllib.robotparser`, which applies the first match in file order on older CPython releases. A test MUST show protego
+  choosing the longest match on a file where first-match gives the opposite answer. The status rules and the cache
+  below are silentflate's own code.
+- Status handling: 2xx is parsed (up to 500 KiB). 4xx means everything is allowed, except 429: rate limiting says
+  nothing about the rules, so it counts as unavailable. 5xx, 429 or unreachable means everything
+  is disallowed, unless a good copy (a 2xx or other 4xx result) under 30 days old is cached, in which case that copy is used
+  (RFC 9309 §2.4). A failed fetch is not cached and does not replace the good copy; the next run tries again. Up to 5
+  redirects are followed.
+- A disallowed page gets a `BLOCKED_BY_ROBOTS` incident and is not fetched. No alternative route is tried (§2.4).
+- Status on 2026-12-20: OpenAI allows everything. Google's `*` group disallows `/app`, `/prompts/`, `/billing` and
+  others, with nothing matching `/docs/pricing`.
+
+### 7.3 Schedule
+
+- `deploy/silentflate.timer` runs `silentflate run` with `OnCalendar=*-*-* *:17:00`, `RandomizedDelaySec=5m` and
+  `Persistent=true`. That is hourly, 24 fetches per page per day, about 2.4 MB a day in total.
+- `deploy/silentflate-watch.timer` runs `silentflate run --watch-only` every 15 minutes. It fetches only pages inside a
+  **watch window** and otherwise exits at once. Windows are:
+  - derived automatically: for each future segment boundary date *D* on a page, 00:00–09:00 UTC on *D*, which covers
+    midnight UTC and midnight Pacific;
+  - plus any manual windows in the config.
+- Runs never overlap: an exclusive lock on `data/run.lock` (`fcntl.flock` on POSIX, with an `msvcrt` fallback so the
+  tests also run on Windows), and a second run exits 0 with a warning. If the run that holds the lock started more
+  than 1 h ago, it has hung: the second run logs an error and exits 1, since otherwise every later run would exit 0
+  without fetching anything.
+
+### 7.4 Confirmation re-fetch
+
+When a fetch yields a root hash that differs from the baseline, the pipeline waits `confirm_delay` (default 120 s) and
+fetches once more, sending the first fetch's validators.
+- If the second extraction root equals the first (or the response is 304), the change is **confirmed**.
+- If the second root equals the baseline, it records a `POSSIBLE_AB` incident (the page flipped back), keeps the
+  baseline, and sends no change alert.
+- If the second root is a third different value, it records a `POSSIBLE_AB` incident and keeps the baseline. The next
+  run decides afresh.
+
+This is the only case where a page is fetched twice in one run.
+
+## 8. Merkle hashing
+
+All hashes are SHA-256, written as lowercase hex. Prefixes separate the domains.
+
+- Leaf: `H("LEAF:" + key + ":" + canonical_value)`.
+- Section node: `H("NODE:" + section_path + ":" + "\n".join(sorted(child_hashes)))`, where children are the leaves and
+  subsections directly under that path.
+- Root: `H("ROOT:" + page_id + ":" + "\n".join(sorted(top_level_child_hashes)))`.
+- Masked values (§5) are excluded.
+
+Uses:
+- If the roots are equal, nothing has changed, with no per-key work.
+- If the roots differ, walking the differing section nodes narrows the diff.
+- The root is stored per snapshot and fetch, so `verify` can prove a record against its raw body.
+
+## 9. Storage
+
+### 9.1 Raw bodies
+
+Each raw body is stored gzip-compressed at `data/raw/<sha[0:2]>/<sha>.gz`, where `sha` is the SHA-256 of the
+uncompressed bytes. Storage is content-addressed, so identical bodies are stored once. Response headers and metadata go
+in the `fetches` table. Raw bodies are kept indefinitely: about 2.4 MB a day before compression.
+
+### 9.2 SQLite (D1-compatible where free)
+
+- Stdlib `sqlite3`, with `STRICT` tables, `PRAGMA foreign_keys=ON` and WAL mode.
+- **D1 compatibility rules:**
+  - SQL text never contains `BEGIN`, `COMMIT`, `ROLLBACK` or `SAVEPOINT`.
+  - All writes of one page commit go through `db.batch(statements)`. The local adapter runs the batch in one
+    transaction; a D1 adapter would map it to `batch()`.
+  - At most 100 bound parameters per statement, and statements under 100 KB.
+  - No custom SQL functions.
+
+Tables (columns abridged; the full DDL goes in `silentflate/schema.sql`):
+
+| table | purpose |
+|---|---|
+| `runs` | run_id, kind (`full`/`watch`/`replay`), started_at, finished_at, exit_code |
+| `pages` | page_id, vendor, url, extractor |
+| `page_state` | page_id, status (`OK`/`DEGRADED`/`BROKEN`/`BLOCKED`), baseline_snapshot_id, consecutive_degraded, alerted_status, retry_after, etag, last_modified, last_raw_sha256, last_evaluated_at |
+| `fetches` | fetch_id, run_id, page_id, attempt (1 or 2), requested_at, status_code, final_url, etag, last_modified, headers_json, raw_sha256, bytes, root_hash, outcome |
+| `snapshots` | snapshot_id, page_id, fetch_id, raw_sha256, extractor_version, root_hash, value_count, created_at, reason (`baseline`/`change`/`rebaseline`) |
+| `snapshot_values` | snapshot_id, key, kind, label, canonical, leaf_hash; PK (snapshot_id, key) |
+| `changes` | change_id, page_id, vendor, key, label, cause, detected_at, effective_at, before_json, after_json, before_snapshot_id, after_snapshot_id, before_raw_sha256, after_raw_sha256, archive_url |
+| `changes_fts` | FTS5 over vendor, page_id, key, value label, change label, before text, after text; written in the same batch as `changes` |
+| `incidents` | incident_id, page_id, kind, at, detail_json, fetch_id |
+| `outbox` | msg_id, event_type, payload, created_at, attempts, next_attempt_at, last_status, state (`HELD`/`PENDING`/`DELIVERED`/`DEAD`) |
+| `archive_requests` | change_id, url, job_id, state, requested_at, checked_at, archive_url, error |
+| `robots_cache` | host, fetched_at, status, body |
+| `meta` | key, value; holds `schema_version` |
+
+A new snapshot (with its values) is written only when the root changes. Unchanged runs add one `fetches` row per page,
+which keeps row writes small (and inside D1's free-plan budget, should the database move there). Labels are not part
+of the leaf hashes (§8), so an edit that only renames labels leaves the root as it is. It is still a candidate:
+confirmed by the re-fetch (§7.4), it is stored as a `change` snapshot with no change records and no alert, so that
+exports carry the new labels.
+
+Schema versions: `schema.sql` always describes the newest schema, and `meta.schema_version` records the version of a
+database. On opening an older database, `db.py` runs each migration step (the statements from version n−1 to n) in
+its own transaction, then `schema.sql`, which only adds what is missing. A database made before versions were
+recorded counts as version 1. A database newer than the code is refused.
+
+One exception: an `EXTRACTOR_VERSION` change (§6.2). The version is part of the snapshot id, so a bump writes a full
+`rebaseline` snapshot (about 900 rows for Google) even when the output, and so the root, is unchanged. Its
+`created_at` is the run time, while the body it stands for is older (the fetch row has the body's time, which `status` shows). This is
+accepted: bumps are rare, and skipping the write would mean either rewriting a stored snapshot's version, which breaks
+the reuse below, or a schema change. The opposite happens when a rule file goes back to an earlier version string: the
+earlier snapshot is reused, so the baseline changes but no snapshot is written and its `created_at` stays old.
+
+## 10. Diff, labels and schedules
+
+### 10.1 Diff
+
+The diff compares the baseline Values with the candidate Values by key: added, removed, or changed (leaf hashes differ).
+
+### 10.2 Labels
+
+Labels are deterministic. One label is chosen per change, by the first rule that matches:
+
+| # | condition | label |
+|---|---|---|
+| 1 | key absent in baseline | `VALUE_ADDED` |
+| 2 | key absent in candidate | `VALUE_REMOVED` |
+| 3a | early tidy: the effective value changed, but only because the line that ends before the baseline's next boundary was removed; from that boundary on the candidate gives the value the baseline scheduled, and before it gives that value or none; same kind, unit, currency and tz | `SCHEDULE_TIDIED` |
+| 3 | effective value changed, kind `price`, both parse as Decimal, same unit and currency | `PRICE_INCREASE` / `PRICE_DECREASE` |
+| 4 | effective value changed, kind `limit`, numeric, same unit | `LIMIT_CHANGE` |
+| 5 | effective value, kind, unit or currency changed (any other case) | `VALUE_CHANGED` |
+| 6 | effective value unchanged; a future segment appears | `SCHEDULE_ANNOUNCED` |
+| 7 | effective value unchanged; a future segment's value or dates change | `SCHEDULE_CHANGED` |
+| 8 | effective value unchanged; a future segment disappears | `SCHEDULE_WITHDRAWN` |
+| 9 | effective value unchanged; only past segments removed | `SCHEDULE_TIDIED` |
+
+"Effective" here means evaluated at the candidate fetch time. Every record keeps the full before and after timelines,
+so nothing is lost when a single label is chosen.
+
+Rule 3a (decided 2026-12-21) covers a vendor that tidies the expiring line before its date: "$0.75 through
+December 31 / $1.50 from January 1" becoming "$1.50", or "$1.50 starting January 1", on December 31. The date the vendor
+stated wins over the page as it now reads, so this is not a price change at detection. A candidate that gives any
+other value now, or another value from the boundary on, is a page edit labelled by rules 3–5 as before.
+
+### 10.3 Schedule events (cause `schedule`)
+
+At every run, including 304s and watch runs, the pipeline compares each baseline value's effective value at
+`page_state.last_evaluated_at` with its effective value now. When they differ, a Change with `cause: "schedule"` is
+written: rules 3–5 of §10.2, `effective_at` = the boundary instant, before and after = the same Value (but see early
+tidies below), with the two effective segments named in the record. Then `last_evaluated_at` is set to now.
+
+This is how the Gemini 3.8 Flash increase on 2027-01-01 alerts at 00:00 UTC even if Google has not edited the page. A
+later page edit that removes the old line is then a `SCHEDULE_TIDIED` change.
+
+After an early tidy (rule 3a) the baseline no longer shows the boundary, so the value is evaluated on the timeline the
+tidy left in force: the before timeline's segments up to the eve of the boundary, then the candidate's from the
+boundary on. It applies while the value still equals what the latest early-tidy page edit of that key left; a second
+early tidy of the same value keeps what the first carried. The schedule Change at the boundary is then the same one an
+untouched page would give (same label and `effective_at`, the two segments named). Its before side is the value and
+snapshot that stated the old line, and its after side is the current baseline. Nothing is stored for this: it is
+derived from the page-edit records each run.
+
+## 11. Per-page pipeline
+
+### 11.1 Steps
+
+1. Robots check (§7.2). Skip the page if a `retry_after` from an earlier 429 or 503 is still in the future.
+2. Fetch (§7.1) and store the raw body (§9.1).
+3. Classify the fetch (§11.2). If DEGRADED, go to step 9.
+4. Extract with the rule file, then validate (§11.3).
+5. Canonicalize (§5), build the Merkle tree (§8) and compare roots with the baseline.
+6. Equal roots: go to step 9. No baseline yet: write a `baseline` snapshot. There are no change records or alerts for a
+   first baseline, but the schedule data is in place from that moment.
+7. Different roots: diff (§10.1), apply the mass-removal guard (§11.3), confirm (§7.4).
+8. Confirmed: in one batch, write the new snapshot, its values, the change records, the FTS rows, the outbox messages
+   and the page state.
+9. Schedule evaluation (§10.3), then the incident and state bookkeeping (§11.4).
+
+After all pages:
+1. Archive requests for this run's confirmed `page_edit` changes (§12.2).
+2. Outbox delivery (§12.1).
+3. Export and publish (§12.3).
+
+A failure in one page or step MUST NOT stop the others.
+
+### 11.2 Degraded guard
+
+A fetch is DEGRADED when any of these holds:
+- the response is 403, 429 or 5xx;
+- there is a network or TLS error or a timeout;
+- the Content-Type is not HTML;
+- extraction fails (§11.3) **and** the body is under 50 % of the median size of the last 5 OK fetches. A broken page
+  that is also much smaller is most likely an error page or interstitial, not a redesign.
+
+On DEGRADED: keep the baseline, write no changes, and increment `consecutive_degraded`. A `Retry-After` on a 429 or 503
+sets `retry_after`, at most 24 h ahead.
+
+### 11.3 Broken extractor
+
+The extractor is BROKEN when the rule file does not load (then nothing is fetched), or when the fetch is fine (not
+degraded) and any of these holds:
+- the rule file raises;
+- it returns fewer than `MIN_VALUES` values;
+- keys are duplicated or segments overlap (§4.2);
+- **the mass-removal guard trips**: more than 50 % of the baseline's unmasked keys are missing from the candidate.
+  Masked keys (§5) are volatile, so losing them is no redesign, and they do not count. One exception:
+  in a run where `EXTRACTOR_VERSION` changed and the baseline was re-derived, a clean, not shrunk body that only trips
+  the guard is confirmed and re-baselined instead (§6.2 step 3).
+
+On BROKEN: keep the baseline, write no changes, and record an `EXTRACTOR_BROKEN` incident. BROKEN is confirmed by the
+same re-fetch as a change (§7.4). Without this rule, a redesign the extractor cannot read would look like "no change", or
+like hundreds of `VALUE_REMOVED` records.
+
+### 11.4 Incident alerts
+
+| event | alert |
+|---|---|
+| BROKEN (confirmed) | `source.broken`, once, on entering the state |
+| DEGRADED | `source.degraded` after 3 consecutive degraded runs (about 3 h), once |
+| back to OK after an alerted BROKEN, DEGRADED or BLOCKED state | `source.recovered` |
+| `POSSIBLE_AB` | recorded; no alert |
+| `BLOCKED_BY_ROBOTS` | `source.blocked`, once |
+| `EXTRACTOR_UPDATED` | recorded; no alert |
+
+## 12. Outputs
+
+### 12.1 Webhook (Standard Webhooks 1.0)
+
+- One message per confirmed change (`value.changed`) and per alerting incident (`source.broken`, `source.degraded`,
+  `source.recovered`, `source.blocked`). The payload is `{"type", "timestamp", "data"}`; `data` is the change or
+  incident record, the same shape as in `changes.json`.
+- `msg_id` is `msg_` + change_id (or incident_id). It stays the same across retries and replays, so receivers can
+  deduplicate.
+- Headers:
+  - `webhook-id`;
+  - `webhook-timestamp` (Unix seconds);
+  - `webhook-signature: v1,<base64(HMAC-SHA256(secret_bytes, msg_id + "." + timestamp + "." + body))>`.
+
+  The secret is `whsec_` + base64 of 24–64 bytes; the decoded bytes are the HMAC key. Signing is done with stdlib
+  `hmac`, and a test MUST check it against the spec's published example vector.
+- The secret comes from the environment variable `SILENTFLATE_WEBHOOK_SECRET` or a file named in the config (mode 0600).
+  It never appears in the config file itself, the repository or logs. On POSIX, a secret file that group or others
+  can read is refused (delivery fails, and the messages stay queued); Windows has no such mode bits.
+
+**Outbox and fallbacks.**
+- Messages are written to `outbox` in the same batch as the change, so a crash cannot lose them.
+- Delivery runs at the end of every run, watch runs included: POST with a 15 s timeout. Any 2xx response means delivered.
+- A delivery pass stops at the first network error or timeout. That message gets its retry as usual; the other due
+  messages are left untouched (no attempt counted) for the next run. A receiver that is down must not hold the run
+  lock for 15 s per message: 2027-01-01 alone produces about 70 messages. An HTTP error status (any non-2xx reply)
+  does not stop the pass, since the receiver answered; that message alone gets its retry.
+- Retry backoff: 5 m, 30 m, 2 h, 5 h, 10 h, then every 10 h, each ±20 % jitter.
+- 72 h after creation a message is `DEAD`.
+- **No URL configured (the current state):** messages are `HELD`. They do not age and are never attempted.
+  - Once a URL is set, `HELD` messages younger than 72 h become `PENDING`.
+  - Older ones need `silentflate replay --since`.
+- Visibility and recovery:
+  - `silentflate status` shows the held, pending and dead counts.
+  - A run exits 1 when any message is `DEAD`.
+  - `silentflate replay --since <ISO> | --change <id>` re-sends with the original `msg_id`.
+
+### 12.2 Internet Archive (best effort, never blocking)
+
+- Triggered only for confirmed `page_edit` changes: at most one request per page per run.
+- Never on a schedule, never on unchanged pages.
+- Request: `POST https://web.archive.org/save` with `url`, `skip_first_archive=1` and `if_not_archived_within=10m`, and
+  the same User-Agent (archive.org asks bots for a descriptive name and version).
+- Anonymous by default. Optional S3-style keys from `SILENTFLATE_IA_ACCESS` and `SILENTFLATE_IA_SECRET`
+  (`Authorization: LOW key:secret`).
+- Polling: `GET /save/status/<job_id>` up to 3 times, 10 s apart, inside the run. If still pending, the next run checks
+  again, giving up after 3 runs.
+- On success, `archive_url` is set on the change and appears in exports.
+- Any failure, including a 429 or the anonymous route being refused, is recorded in `archive_requests` and nothing else
+  happens.
+- Basis: the only primary document (the 2023 SPN2 draft) gives 4 captures/min anonymous and at most 10 captures per URL
+  per day; this design stays far under both.
+
+### 12.3 Export for the static deadline site
+
+After every run, `export.py` renders two files into `export/`. A file is rewritten only when its bytes change. Each is
+UTF-8 JSON with sorted keys, 2-space indent, a trailing newline and a stable order. `as_of` is the time of the latest
+data change, **not** the run time, so unchanged runs produce byte-identical files. "Data change" means the latest
+snapshot `created_at` or change `detected_at`. So a version bump moves `as_of` (and gives the site a commit with
+0 new changes) even when no value changed, and going back to an earlier version string does not move it (§9.2).
+
+`deadlines.json`: every value with a segment boundary from 90 days ago onward, sorted by (`effective_date`, `id`).
+Items come from two sources, merged by `id`:
+1. the boundaries in the current baseline timelines, using the timeline an early tidy left in force (§10.3); the items
+   up to the pulled-forward boundary cite, as `evidence`, the snapshot that stated it;
+2. `cause: schedule` change records whose effective date (the local date of `effective_at` in the value's `tz`, or
+   UTC) is no older than 90 days. `before` and `after` come from the record's two segments, `status` is `in_effect`, and
+   `evidence` names the record's raw body.
+
+When both sources give the same `id`, the baseline wins. A record whose key the baseline no longer has is left out
+when a baseline item has the same date, label, values, unit and currency (a rule-file edit renamed the key). Without source 2, a deadline disappears from the site the
+moment a vendor tidies the old line after the date passes (§10.3), which is exactly when it is in effect.
+
+```json
+{
+  "schema": "silentflate.deadlines/1",
+  "as_of": "2026-12-20T21:32:56Z",
+  "items": [{
+    "id": "google-pricing:gemini-3.8-flash/standard/paid/input:2027-01-01",
+    "vendor": "google", "page_id": "google-pricing",
+    "source_url": "https://aistudio.google.com/docs/pricing",
+    "key": "gemini-3.8-flash/standard/paid/input",
+    "label": "Gemini 3.8 Flash, input, paid tier",
+    "kind": "price", "unit": "per_1m_tokens", "currency": "USD",
+    "before": "0.75", "after": "1.5", "direction": "increase",
+    "effective_date": "2027-01-01", "tz": null, "boundary_basis": "UTC",
+    "status": "upcoming",
+    "evidence": {"raw_sha256": "…", "fetched_at": "…", "archive_url": null}
+  }]
+}
+```
+
+- `status` is `upcoming` or `in_effect`.
+- `direction` is `increase`, `decrease` or null.
+
+`changes.json`: the full change history, `{"schema": "silentflate.changes/1", "as_of", "changes": [...]}`, sorted by
+(`detected_at`, `change_id`). Each entry is a change record, with `before` and `after` as Values and an `evidence`
+object.
+
+**Publishing (decided: commit to the site repo).** Config `[export.git]` names a local clone of the deadline site's
+repo on the box (`repo_path`), a subdirectory (`target_dir`), a branch, and a commit author. When either export file has
+changed:
+1. `git -C <repo> fetch`, then `pull --ff-only`. If an earlier push failed and the remote has moved since, the unpushed
+   commits are dropped first, but only when every one is the pipeline's own export commit;
+2. copy the two files;
+3. `git add <the two exact paths>`, never `-A`;
+4. `git commit -m "silentflate: update deadlines (<n> new changes)"`. The message holds counts only, never page text.
+5. `git push`.
+
+The pipeline never force-pushes, rewrites pushed history or touches other files. On failure it logs, exits 1, and the next run
+retries (the export is idempotent). Pushing uses the clone's own credentials; a deploy key limited to that one repo is
+recommended. The site rebuilds through its own push-triggered build.
+
+## 13. CLI
+
+`python -m silentflate <command>`:
+
+| command | does |
+|---|---|
+| `run [--watch-only] [--page ID] [--no-publish]` | the pipeline (§11) |
+| `status` | per-page state, last fetch, baseline age (from the baseline body's fetch time) with the snapshot's reason and time, open incidents, outbox counts |
+| `search <query>` | FTS5 search over changes |
+| `replay (--since ISO \| --change ID)` | re-send webhooks |
+| `export [--no-publish]` | rebuild the export files, and optionally publish |
+| `verify [--page ID]` | re-extract stored raw bodies, re-check every leaf and root hash, and confirm each change's before/after against its snapshots |
+| `robots-check <url>` | show the matching group and rule for a URL |
+
+Exit codes:
+- 0: OK.
+- 1: something needs attention: BROKEN, BLOCKED, a dead message, a failed publish, or a failed verify.
+- 2: a usage or config error.
+
+## 14. Configuration
+
+`silentflate.toml` (copy from `silentflate.example.toml`), read with `tomllib`:
+
+```toml
+data_dir = "data"
+export_dir = "export"
+confirm_delay_s = 120
+
+[[page]]
+id = "google-pricing"
+vendor = "google"
+url = "https://aistudio.google.com/docs/pricing"
+extractor = "extractors.google_pricing"
+
+[webhook]
+url = ""                          # empty = HELD (§12.1)
+secret_file = ""                  # or env SILENTFLATE_WEBHOOK_SECRET
+
+[archive]
+enabled = true
+
+[export.git]
+enabled = false
+repo_path = "/home/<user>/deadline-site"
+target_dir = "data/silentflate"
+branch = "main"
+author = "silentflate <silentflate@localhost>"
+
+[[watch_window]]                  # optional manual windows, UTC
+start = "2027-01-01T00:00:00Z"
+end   = "2027-01-01T09:00:00Z"
+```
+
+Secrets are never read from this file.
+
+## 15. Interfaces (portability)
+
+The core depends only on these protocols:
+- `Fetcher.get(url, headers) -> FetchResult`;
+- `RawStore.put(bytes) -> sha` / `get(sha)`;
+- `Database.query(sql, params)` / `batch([(sql, params), ...])`;
+- `Clock.now()`;
+- `Sleeper.sleep(s)`;
+- `Publisher.publish(files)`;
+- `Poster.post(url, headers, body)`.
+
+Local implementations use urllib, the filesystem, sqlite3 and git.
+
+A later Cloudflare Python Worker would swap in `workers.fetch`, R2, D1, Cron Triggers and a GitHub API publisher. The
+pure modules (`canon`, `merkle`, `diff`, `helpers`, `export` rendering, `robots` matching) move unchanged. Verdict from
+the research: partly portable, and only the adapters change. This stage builds nothing for Workers.
+
+## 16. Testing
+
+- Uses `unittest` from the standard library: `python -m unittest discover -s tests`. No network in tests.
+- Fakes: a Fetcher with scripted responses (including 304, 403, 429 with Retry-After, timeouts and redirects), a fixed
+  Clock, a no-op Sleeper, a recording Poster and a recording Publisher (plus one test against a temporary local git
+  repo).
+- **Fixtures.** Committed fixtures in `tests/fixtures/` are small synthetic HTML pages written for this project. They
+  reproduce the structures that matter:
+  - escaped tables inside `<pre>` with dated phrases;
+  - Astro island `props`;
+  - a redesign;
+  - an error page.
+
+  Real vendor pages are not committed to this public repository. Tests that use them read from the folder named by
+  the environment variable `SILENTFLATE_REAL_FIXTURES` and skip when it is unset.
+- One throwaway extractor, `tests/demo_extractor.py`, exercises the rule-file contract against the synthetic fixtures.
+  The real extractors come later.
+- Every requirement has a test that proves it.
+
+## 17. Decisions on the evaluated ideas
+
+| idea | decision |
+|---|---|
+| Degraded guard | **Adopt**, extended: HTTP 403, 429 and 5xx, network errors, non-HTML, or broken plus shrunk (§11.2); the baseline is kept; alert after 3 runs. |
+| Merkle hashing | **Adopt** with domain-separated `LEAF:`/`NODE:`/`ROOT:` prefixes (§8). It is cheap, gives an O(1) unchanged check and makes `verify` possible. |
+| Canonicalize and mask | **Adopt**: NFKC, quotes, dashes, whitespace and Decimal normalization in the core; mask patterns per rule file (§5). |
+| Confirmation re-fetch | **Adopt**, only on a detected change or breakage, 120 s later, conditional on the first fetch's validators; disagreement gives `POSSIBLE_AB`, not a change (§7.4). |
+| Deterministic labels | **Adopt**, extended with schedule labels; `EXTRACTOR_BROKEN` and similar are incidents, not change records, because they have no per-key before/after (§10.2, §4.3). |
+| Scheduled values | **New, required by the research**: values are timelines; effective-date crossings produce `cause: schedule` changes (§4.2, §10.3). |
+| Missing time zone | Record `tz: null` and evaluate boundaries in UTC, labelled `boundary_basis: "UTC"`; never guess (§4.2). |
+| Archive every fetch / own mini Wayback | Ruled out earlier; still ruled out. |
+| robots matching | `protego` (the one Python dependency), because `urllib.robotparser` is first-match on older CPython and a hand-rolled matcher is not worth the edge-case risk (§2.5, §7.2). |
+| Extractor format | Python module per page with a fixed contract and generic helpers. A declarative format cannot express the two-pass `<pre>` parse or the Astro decoding without becoming a language of its own. |
+| Value coverage | **Every price on each page** (user decision); `MIN_VALUES` and the mass-removal guard protect against breakage. |
+| Site delivery | **Commit to the site repo** (user decision, §12.3). |
+| Alert receiver | **Configurable URL, none yet**; messages stay `HELD` until one is set (user decision, §12.1). |
+| Python version | **3.12+** (user decision). |

@@ -1,0 +1,37 @@
+# Copy to silentflate.toml. Secrets are never read from this file:
+#   SILENTFLATE_WEBHOOK_SECRET (or webhook.secret_file, mode 0600)
+#   SILENTFLATE_IA_ACCESS, SILENTFLATE_IA_SECRET (optional)
+data_dir = "data"
+export_dir = "export"
+confirm_delay_s = 120
+
+[[page]]
+id = "openai-pricing"
+vendor = "openai"
+url = "https://developers.openai.com/api/docs/pricing"
+extractor = "extractors.openai_pricing"
+
+[[page]]
+id = "google-pricing"
+vendor = "google"
+url = "https://aistudio.google.com/docs/pricing"
+extractor = "extractors.google_pricing"
+
+[webhook]
+url = ""                          # empty = messages are HELD
+secret_file = ""                  # or env SILENTFLATE_WEBHOOK_SECRET
+
+[archive]
+enabled = true
+
+[export.git]
+enabled = false
+repo_path = "/home/<user>/deadline-site"
+target_dir = "data/silentflate"
+branch = "main"
+author = "silentflate <silentflate@localhost>"
+
+# Optional manual watch windows, UTC.
+[[watch_window]]
+start = "2027-01-01T00:00:00Z"
+end   = "2027-01-01T09:00:00Z"
