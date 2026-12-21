@@ -200,19 +200,19 @@ function renderDeadlines() {
     root.append(el("p", { class: "empty", text: state.deadlines.length ? "Nothing matches." : "No deadlines yet." }));
     return;
   }
-  const byDay = new Map();
+  // By date and status: on one date, a UTC value can be in effect hours before a Pacific one.
+  const byDay = { upcoming: new Map(), in_effect: new Map() };
   for (const item of items) {
-    if (!byDay.has(item.effective_date)) byDay.set(item.effective_date, []);
-    byDay.get(item.effective_date).push(item);
+    const days = item.status === "upcoming" ? byDay.upcoming : byDay.in_effect;
+    if (!days.has(item.effective_date)) days.set(item.effective_date, []);
+    days.get(item.effective_date).push(item);
   }
   // Upcoming first (soonest at the top), then what is already in effect (most recent first).
-  const days = [...byDay.keys()];
-  const upcoming = days.filter((d) => byDay.get(d).some((i) => i.status === "upcoming")).sort();
-  const past = days.filter((d) => !upcoming.includes(d)).sort().reverse();
-  for (const day of [...upcoming, ...past]) {
-    const rows = byDay.get(day);
+  const upcoming = [...byDay.upcoming].sort(([a], [b]) => a.localeCompare(b));
+  const past = [...byDay.in_effect].sort(([a], [b]) => b.localeCompare(a));
+  for (const [day, rows] of [...upcoming, ...past]) {
     const groups = groupRows(rows);
-    const isUpcoming = rows.some((i) => i.status === "upcoming");
+    const isUpcoming = rows[0].status === "upcoming";
     const body = el("tbody");
     for (const members of groups) {
       const first = members[0];
