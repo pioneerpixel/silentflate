@@ -23,6 +23,18 @@ _FLAGSHIP = {3: ("input", "cached-input", "output"),
 _SHORT_LONG_RE = re.compile(r"Short \$([\d.]+) Long \$([\d.]+)")
 
 
+_SERVICE_TIERS = ("standard", "batch", "flex", "priority", "fast", "ultrafast")
+
+
+def tiers(key):
+    """The service tier a value belongs to, read from its key (section/tier/...), or {}
+    (tools, notices). Metadata only: not part of any value."""
+    parts = key.split("/")
+    if len(parts) >= 3 and parts[0] != "notices" and parts[1] in _SERVICE_TIERS:
+        return {"service": parts[1]}
+    return {}
+
+
 def extract(body):
     found = astro_islands(body, r"/pricing\.|SwitcherSelector", "data-value", exact=True)
     islands = [props for props, _ in found]

@@ -51,6 +51,22 @@ def _paragraphs(markdown):
     return [" ".join(p.split("\n")) for p in re.split(r"\n\s*\n", "\n".join(lines)) if p.strip()]
 
 
+_SERVICE_TIERS = ("standard", "batch", "flex", "priority", "contributor")
+_PLANS = ("free", "paid")
+
+
+def tiers(key):
+    """The tiers a value belongs to, read from its key (model/service/feature/plan/...):
+    {"service": ..., "plan": ...}, or {} for notices. Metadata only: not part of any value."""
+    parts = key.split("/")
+    if len(parts) < 4 or parts[1] not in _SERVICE_TIERS:
+        return {}
+    found = {"service": parts[1]}
+    if parts[3] in _PLANS:
+        found["plan"] = parts[3]
+    return found
+
+
 def _layout(before, markup):
     """(header, tier, rows) of a price table, or None for any other table."""
     # Source line breaks separate the prices inside a cell.

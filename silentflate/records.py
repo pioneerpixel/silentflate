@@ -10,8 +10,9 @@ from .model import Change, ModelError, Segment, Value, zone
 from .textsafe import dumps
 
 
-def change_record(change):
-    """The shape used by changes.json and webhook payloads."""
+def change_record(change, tiers=None):
+    """The shape used by changes.json and webhook payloads. `tiers` is the rule file's
+    tiers(key) (SPEC 12.1): metadata, not part of the stored change."""
     return {
         "change_id": change.change_id,
         "page_id": change.page_id,
@@ -33,6 +34,7 @@ def change_record(change):
             "after_raw_sha256": change.after_raw_sha256,
             "archive_url": change.archive_url,
         },
+        "tiers": dict(tiers or {}),
     }
 
 

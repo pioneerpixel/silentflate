@@ -214,7 +214,8 @@ class PageRun:
 
     def _change(self, change):
         self.statements += change_statements(change)
-        self._message("msg_" + change.change_id, "value.changed", change_record(change))
+        self._message("msg_" + change.change_id, "value.changed",
+                      change_record(change, key_tiers(self.deps, self.page, change.key)))
 
     # -- page status (SPEC 11.4) --
 
@@ -669,6 +670,18 @@ def process_page(deps, run_id, page, fetch=True):
 
 # -- the run -----------------------------------------------------------------
 
+def key_tiers(deps, page, key):
+    """The rule file's tiers(key) for a value of `page` (SPEC 12.1), or {} when the rule
+    file has none or anything fails. Metadata only: it never stops a run or an export."""
+    try:
+        rules = deps.load_rules(page.extractor)
+        found = rules.tiers(key) if hasattr(rules, "tiers") else {}
+        return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
+    except Exception as exc:
+        log.warning("%s: no tiers: %s", page.id, safe(type(exc).__name__))
+        return {}
+
+
 def page_sources(deps):
     """For the export (SPEC 12.3): page -> the rule file's sources() of the baseline's own
     raw body, or {} when the rule file has none or anything fails. Previews only: a failure
@@ -756,7 +769,8 @@ def run(deps, watch_only=False, page_id=None, publish=True):
         results.append(_step("webhook delivery", lambda: send_outbox(deps)))
         results.append(_step("export", lambda: run_export(
             deps.db, config, deps.clock, deps.publisher,
-            publish and config.git.enabled, deps.resolve, page_sources(deps))))
+            publish and config.git.enabled, deps.resolve, page_sources(deps),
+            lambda page, key: key_tiers(deps, page, key))))
 
         attention = not all(results) or notify.counts(deps.db)["DEAD"] > 0 or any(
             (page_state(deps.db, p.id) or {}).get("status") in ("BROKEN", "BLOCKED")

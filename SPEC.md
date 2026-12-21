@@ -507,6 +507,10 @@ like hundreds of `VALUE_REMOVED` records.
 - One message per confirmed change (`value.changed`) and per alerting incident (`source.broken`, `source.degraded`,
   `source.recovered`, `source.blocked`). The payload is `{"type", "timestamp", "data"}`; `data` is the change or
   incident record, the same shape as in `changes.json`.
+- A change record carries `tiers`: the tiers the value belongs to, such as `{"service": "batch", "plan": "paid"}`, or
+  `{}`. A rule file may define `tiers(key)`; both rule files read the tiers from the key, which comes from the page's
+  own structure (Google: `model/service/feature/plan/…`; OpenAI: `section/service/…`). Like `source`, it is metadata:
+  not stored with the change, hashed or checked by verify, and a failing `tiers()` gives `{}`.
 - `msg_id` is `msg_` + change_id (or incident_id). It stays the same across retries and replays, so receivers can
   deduplicate.
 - Headers:
@@ -588,6 +592,7 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
     "effective_date": "2027-01-01", "tz": null, "boundary_basis": "UTC",
     "status": "upcoming",
     "evidence": {"raw_sha256": "…", "fetched_at": "…", "archive_url": null},
+    "tiers": {"service": "standard", "plan": "paid"},
     "source": {"url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash",
                "heading": "Gemini 3.8 Flash, standard",
                "cells": [["Feature", ["Input price"]], ["Free Tier", ["Not available"]],
@@ -599,6 +604,7 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
 
 - `status` is `upcoming` or `in_effect`.
 - `direction` is `increase`, `decrease` or null.
+- `tiers` is the same object as in a change record (§12.1).
 - `source` says where the value is stated, so the site can preview it and link to it. A rule file may define
   `sources(body)`, which returns `{key prefix: {"anchor", "heading", "cells"}}` for the page; the export runs it on the
   baseline's own raw body, and the longest prefix of the key picks the row. `url` is the page URL plus `#anchor`;

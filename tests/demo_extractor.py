@@ -36,6 +36,11 @@ def extract(body):
     return values
 
 
+def tiers(key):
+    """Every demo price is on the standard tier; the page has no plans."""
+    return {} if key.endswith("/last-updated") else {"service": "standard"}
+
+
 def sources(body):
     """Section previews for the export: one entry per table row."""
     found = {}

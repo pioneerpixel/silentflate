@@ -9,7 +9,7 @@ from unittest import mock
 import demo_extractor
 from silentflate.export import GitPublisher, PublishError, run_export, source_of
 from silentflate.model import Segment, Value
-from silentflate.pipeline import load_snapshot, page_sources, verify
+from silentflate.pipeline import key_tiers, load_snapshot, page_sources, verify
 from silentflate.records import carried_values
 
 from fakes import Harness, PAGE_URL, fake_zone, fixture, page
@@ -17,7 +17,7 @@ from fakes import Harness, PAGE_URL, fake_zone, fixture, page
 DEARER = fixture("pricing.html").replace("$3.00", "$3.50")
 FIELDS = {"id", "vendor", "page_id", "source_url", "key", "label", "kind", "unit", "currency",
           "before", "after", "direction", "effective_date", "tz", "boundary_basis", "status",
-          "evidence", "source"}
+          "evidence", "source", "tiers"}
 
 
 class ExportTest(unittest.TestCase):
@@ -29,7 +29,8 @@ class ExportTest(unittest.TestCase):
 
     def export(self, publisher=None):
         return run_export(self.h.db, self.h.config, self.h.clock, publisher, resolve=fake_zone,
-                          sources=page_sources(self.h.deps))
+                          sources=page_sources(self.h.deps),
+                          tiers=lambda page, key: key_tiers(self.h.deps, page, key))
 
     def test_deadlines(self):
         h = self.h
@@ -45,6 +46,7 @@ class ExportTest(unittest.TestCase):
         self.assertEqual((item["source_url"], item["tz"], item["boundary_basis"]),
                          (PAGE_URL, "America/Los_Angeles", "America/Los_Angeles"))
         self.assertEqual(set(item["evidence"]), {"raw_sha256", "fetched_at", "archive_url"})
+        self.assertEqual(item["tiers"], {"service": "standard"})
         # The section and the row as the page states them, for the site's preview.
         self.assertEqual(item["source"], {
             "url": PAGE_URL + "#alpha-flash", "heading": "Alpha Flash",
@@ -53,6 +55,22 @@ class ExportTest(unittest.TestCase):
         raw = (h.config.export_dir / "deadlines.json").read_bytes()
         self.assertTrue(raw.endswith(b"}\n"))
         self.assertIn(b'\n  "as_of"', raw)
+
+    def test_tiers_in_changes_and_webhooks(self):
+        h = self.h
+        h.run(page())
+        h.run(page(DEARER), page(DEARER))                 # alpha-flash/output: 3.00 -> 3.50
+        (change,) = self.read("changes.json")["changes"]
+        self.assertEqual((change["key"], change["tiers"]),
+                         ("alpha-flash/output", {"service": "standard"}))
+        (payload,) = [json.loads(r["payload"]) for r in h.rows("SELECT * FROM outbox")]
+        self.assertEqual(payload["data"]["tiers"], {"service": "standard"})
+        # A rule file without tiers(), or one that fails, gives {} and changes nothing else.
+        broken = types.SimpleNamespace(tiers=lambda key: 1 / 0)
+        h.deps.load_rules = lambda name: broken
+        self.assertEqual(key_tiers(h.deps, h.config.pages[0], "alpha-flash/output"), {})
+        h.deps.load_rules = lambda name: types.SimpleNamespace()
+        self.assertEqual(key_tiers(h.deps, h.config.pages[0], "alpha-flash/output"), {})
 
     def test_source_links(self):
         page = types.SimpleNamespace(url=PAGE_URL)

@@ -79,6 +79,17 @@ class GoogleTest(unittest.TestCase):
             if not key.startswith("notices/"):
                 self.assertTrue(any(key.startswith(p + "/") for p in found), key)
 
+    def test_tiers(self):
+        self.assertEqual(google_pricing.tiers("model-one/batch/input-price/paid/price"),
+                         {"service": "batch", "plan": "paid"})
+        self.assertEqual(google_pricing.tiers("model-one/standard/output-price/free"),
+                         {"service": "standard", "plan": "free"})
+        self.assertEqual(google_pricing.tiers("notices/starting-january-12"), {})
+        self.assertEqual(openai_pricing.tiers("flagship/ultrafast/gpt-6/input"),
+                         {"service": "ultrafast"})
+        self.assertEqual(openai_pricing.tiers("tools/web-search/x/terms"), {})
+        self.assertEqual(openai_pricing.tiers("notices/standard"), {})
+
     def test_google_undated_plus_starting(self):
         """An announced price next to the undated current one closes the current one;
         it used to raise "segments overlap" and mark the whole page BROKEN."""

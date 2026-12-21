@@ -64,7 +64,7 @@ def source_of(page, value, text, found):
     return {"url": page.url, "heading": None, "cells": None}
 
 
-def _item(page, value, day, before, after, status, evidence, found=None):
+def _item(page, value, day, before, after, status, evidence, found=None, tiers=None):
     old = before.value if before else None
     new = after.value if after else None
     numeric = value.kind in ("price", "limit")
@@ -87,10 +87,12 @@ def _item(page, value, day, before, after, status, evidence, found=None):
         "status": status,
         "evidence": evidence,
         "source": source_of(page, value, new or old, found or {}),
+        "tiers": tiers(page, value.key) if tiers else {},
     }
 
 
-def deadline_items(page, values, evidence, archive_urls, now, resolve=zone, found=None):
+def deadline_items(page, values, evidence, archive_urls, now, resolve=zone, found=None,
+                   tiers=None):
     """One item per value per segment boundary no older than 90 days."""
     items = []
     for key, value in values.items():
@@ -102,11 +104,11 @@ def deadline_items(page, values, evidence, archive_urls, now, resolve=zone, foun
             items.append(_item(
                 page, value, day, segment_on(value, eve), segment_on(value, day),
                 "upcoming" if day > today else "in_effect",
-                {**evidence, "archive_url": archive_urls.get(key)}, found))
+                {**evidence, "archive_url": archive_urls.get(key)}, found, tiers))
     return items
 
 
-def record_items(page, records, archive_urls, now, resolve=zone, found=None):
+def record_items(page, records, archive_urls, now, resolve=zone, found=None, tiers=None):
     """Items for boundaries already crossed, from `cause: schedule` changes, so that a
     deadline stays after the vendor removes the old line. `records` is [(Change,
     evidence)], oldest first."""
@@ -118,7 +120,7 @@ def record_items(page, records, archive_urls, now, resolve=zone, found=None):
             continue
         item = _item(page, value, day, change.before_segment, change.after_segment,
                      "in_effect", {**evidence, "archive_url": archive_urls.get(change.key)},
-                     found)
+                     found, tiers)
         items[item["id"]] = item
     return list(items.values())
 
@@ -166,8 +168,9 @@ def _fetched_at(db, snapshot_id):
     return rows[0]["requested_at"] if rows else None
 
 
-def build_files(db, pages, now, resolve=zone, sources=None):
-    """`sources(page)` gives the rule file's sources() for the page's baseline body, or {}."""
+def build_files(db, pages, now, resolve=zone, sources=None, tiers=None):
+    """`sources(page)` gives the rule file's sources() for the page's baseline body, or {};
+    `tiers(page, key)` its tiers(key)."""
     stamps = [
         row["at"] for row in db.query(
             "SELECT MAX(created_at) AS at FROM snapshots UNION ALL "
@@ -198,7 +201,7 @@ def build_files(db, pages, now, resolve=zone, sources=None):
         found = sources(page) if sources else {}
         carried = carried_values(db, page.id, values, resolve)
         current = deadline_items(page, {k: v for k, v in values.items() if k not in carried},
-                                 evidence, archived, now, resolve, found)
+                                 evidence, archived, now, resolve, found, tiers)
         for key, held in sorted(carried.items()):
             # An early tidy (SPEC 10.3): the deadline it pulled forward, and any before it,
             # cite the snapshot that stated them.
@@ -208,12 +211,19 @@ def build_files(db, pages, now, resolve=zone, sources=None):
                 {**item, "evidence": {**item["evidence"], **stated}}
                 if item["effective_date"] <= held.day else item
                 for item in deadline_items(page, {key: held.value}, evidence, archived, now,
-                                           resolve, found)]
+                                           resolve, found, tiers)]
         items += merge_items(
             current,
-            record_items(page, _schedule_records(db, page.id), archived, now, resolve, found),
+            record_items(page, _schedule_records(db, page.id), archived, now, resolve, found,
+                         tiers),
             values.keys())
-    records = [change_record(change_from_row(row)) for row in db.query("SELECT * FROM changes")]
+    by_id = {page.id: page for page in pages}
+
+    def record(row):
+        change, page = change_from_row(row), by_id.get(row["page_id"])
+        return change_record(change, tiers(page, change.key) if tiers and page else None)
+
+    records = [record(row) for row in db.query("SELECT * FROM changes")]
     return {
         "changes.json": render_changes(records, as_of),
         "deadlines.json": render_deadlines(items, as_of),
@@ -311,9 +321,10 @@ class GitPublisher:
         self._git("push")   # also sends a commit whose earlier push failed
 
 
-def run_export(db, config, clock, publisher, publish=True, resolve=zone, sources=None):
+def run_export(db, config, clock, publisher, publish=True, resolve=zone, sources=None,
+               tiers=None):
     """Write the files; publish while a change has not yet reached the site repo."""
-    files = build_files(db, config.pages, clock.now(), resolve, sources)
+    files = build_files(db, config.pages, clock.now(), resolve, sources, tiers)
     changed = write_if_changed(config.export_dir, files)
     marker = Path(config.data_dir) / "publish.pending"
     if changed:
