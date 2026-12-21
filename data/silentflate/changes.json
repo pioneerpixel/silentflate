@@ -1,5 +1,444 @@
 {
-  "as_of": "2026-12-21T17:18:50Z",
-  "changes": [],
+  "as_of": "2026-12-21T19:20:06Z",
+  "changes": [
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": null,
+        "key": "notices/for-gpt-6.3-astra-for-law-promotional-pricing-is-available-through-march-31-2027",
+        "kind": "text",
+        "label": "For GPT-6.3 Astra for Law, promotional pricing is available through March 31, 2027.",
+        "timeline": [
+          {
+            "from": null,
+            "until": "2027-03-31",
+            "value": "For GPT-6.3 Astra for Law, promotional pricing is available through March 31, 2027."
+          }
+        ],
+        "tz": null,
+        "unit": null
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "0dc7af2d8535a356bac2a61447e3b3eb",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "notices/for-gpt-6.3-astra-for-law-promotional-pricing-is-available-through-march-31-2027",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {},
+      "value_label": "For GPT-6.3 Astra for Law, promotional pricing is available through March 31, 2027.",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/cached-input-long",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, cached-input-long",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "0.8"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "1b621f56c007052da5bab460eb043816",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/cached-input-long",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, cached-input-long",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/cached-input",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, cached-input",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "0.4"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "42a69f8ed55acc44f0c7818a8dcc53fc",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/cached-input",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, cached-input",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/12h-write-long",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, 12h-write-long",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "40"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "51eea6bc12d39d93e1a172080a7f1913",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/12h-write-long",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, 12h-write-long",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/12h-write",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, 12h-write",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "20"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "59b8cf9c96b6a5c77828e957c3e0bd66",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/12h-write",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, 12h-write",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/30m-write",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, 30m-write",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "10"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "5d6a29124d89014227500739e16333a6",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/30m-write",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, 30m-write",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/output",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, output",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "40"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "78bbc5a63967055c41fab555b435c203",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/output",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, output",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/output-long",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, output-long",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "60"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "c5dcd92e6d453e0ef3f7ba08edc1caad",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/output-long",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, output-long",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/30m-write-long",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, 30m-write-long",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "20"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "cc0573d2030e82cc2d9e1f82f7a50f97",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/30m-write-long",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, 30m-write-long",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/input",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, input",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "8"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "e9a1de66ca7c179f46415a5caefd85b2",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/input",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, input",
+      "vendor": "openai"
+    },
+    {
+      "after": {
+        "boundary_basis": "UTC",
+        "currency": "USD",
+        "key": "specialized/standard/gpt-6.3-astra-law/input-long",
+        "kind": "price",
+        "label": "gpt-6.3-astra-law, standard, input-long",
+        "timeline": [
+          {
+            "from": null,
+            "until": null,
+            "value": "16"
+          }
+        ],
+        "tz": null,
+        "unit": "per_1m_tokens"
+      },
+      "after_segment": null,
+      "after_snapshot_id": "707c1aa54aa737a343c7cfe2da7613c0",
+      "before": null,
+      "before_segment": null,
+      "before_snapshot_id": "15819cc0590c5a9c5242cae7a8ddda43",
+      "cause": "page_edit",
+      "change_id": "fe095266466f686c49d02a8ff9d02e0b",
+      "detected_at": "2026-12-21T19:18:05Z",
+      "effective_at": "2026-12-21T19:18:05Z",
+      "evidence": {
+        "after_raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29",
+        "archive_url": null,
+        "before_raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+      },
+      "key": "specialized/standard/gpt-6.3-astra-law/input-long",
+      "label": "VALUE_ADDED",
+      "page_id": "openai-pricing",
+      "tiers": {
+        "service": "standard"
+      },
+      "value_label": "gpt-6.3-astra-law, standard, input-long",
+      "vendor": "openai"
+    }
+  ],
   "schema": "silentflate.changes/1"
 }

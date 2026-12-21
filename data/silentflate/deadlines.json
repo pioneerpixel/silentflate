@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-21T17:18:50Z",
+  "as_of": "2026-12-21T19:20:06Z",
   "items": [
     {
       "after": "Fine-tuning is closed to new users. Starting December 15, 2026, you can't submit new self-serve fine-tuning jobs.",
@@ -10,8 +10,8 @@
       "effective_date": "2026-12-15",
       "evidence": {
         "archive_url": null,
-        "fetched_at": "2026-12-21T17:18:47Z",
-        "raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+        "fetched_at": "2026-12-21T19:18:05Z",
+        "raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29"
       },
       "id": "openai-pricing:notices/fine-tuning-is-closed-to-new-users.-starting-december-15-2026-you-can-t-submit-n:2026-12-15",
       "key": "notices/fine-tuning-is-closed-to-new-users.-starting-december-15-2026-you-can-t-submit-n",
@@ -3543,8 +3543,8 @@
       "effective_date": "2027-01-01",
       "evidence": {
         "archive_url": null,
-        "fetched_at": "2026-12-21T17:18:47Z",
-        "raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+        "fetched_at": "2026-12-21T19:18:05Z",
+        "raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29"
       },
       "id": "openai-pricing:notices/for-gpt-6-astra-for-law-gpt-6.2-astra-for-law-gpt-6-rosalind-and-the-healthcare:2027-01-01",
       "key": "notices/for-gpt-6-astra-for-law-gpt-6.2-astra-for-law-gpt-6-rosalind-and-the-healthcare",
@@ -3601,8 +3601,8 @@
       "effective_date": "2027-03-01",
       "evidence": {
         "archive_url": null,
-        "fetched_at": "2026-12-21T17:18:47Z",
-        "raw_sha256": "d6e8903734a17acd6d1e13d7b62d2c45a740422b0895f32e34b4b76fbdf9be22"
+        "fetched_at": "2026-12-21T19:18:05Z",
+        "raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29"
       },
       "id": "openai-pricing:notices/promotional-ultrafast-pricing-for-gpt-6.2-astra-and-sol-ends-february-28-2027-pa:2027-03-01",
       "key": "notices/promotional-ultrafast-pricing-for-gpt-6.2-astra-and-sol-ends-february-28-2027-pa",
@@ -3649,6 +3649,35 @@
       "tz": null,
       "unit": null,
       "vendor": "google"
+    },
+    {
+      "after": null,
+      "before": "For GPT-6.3 Astra for Law, promotional pricing is available through March 31, 2027.",
+      "boundary_basis": "UTC",
+      "currency": null,
+      "direction": null,
+      "effective_date": "2027-04-01",
+      "evidence": {
+        "archive_url": null,
+        "fetched_at": "2026-12-21T19:18:05Z",
+        "raw_sha256": "050e2217dcf5c96e5f5245483f2e0d9979bb90d8fc1f05109ed9482b9fd6cf29"
+      },
+      "id": "openai-pricing:notices/for-gpt-6.3-astra-for-law-promotional-pricing-is-available-through-march-31-2027:2027-04-01",
+      "key": "notices/for-gpt-6.3-astra-for-law-promotional-pricing-is-available-through-march-31-2027",
+      "kind": "text",
+      "label": "For GPT-6.3 Astra for Law, promotional pricing is available through March 31, 2027.",
+      "page_id": "openai-pricing",
+      "source": {
+        "cells": null,
+        "heading": null,
+        "url": "https://developers.openai.com/api/docs/pricing#:~:text=For%20GPT%2D6.3%20Astra%20for%20Law%2C%20promotional%20pricing%20is"
+      },
+      "source_url": "https://developers.openai.com/api/docs/pricing",
+      "status": "upcoming",
+      "tiers": {},
+      "tz": null,
+      "unit": null,
+      "vendor": "openai"
     }
   ],
   "schema": "silentflate.deadlines/1"
