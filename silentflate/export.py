@@ -2,10 +2,12 @@
 
 import json
 import os
+import re
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Protocol
+from urllib.parse import quote
 
 from .canon import value_from_canonical
 from .clock import iso, parse_iso
@@ -16,6 +18,7 @@ from .textsafe import dumps
 
 FILES = ("changes.json", "deadlines.json")
 WINDOW_DAYS = 90
+FRAGMENT_WORDS = 8   # words of a notice quoted in a text-fragment link
 
 
 class PublishError(Exception):
@@ -39,7 +42,29 @@ def _oldest(value, now, resolve):
     return today, (date.fromisoformat(today) - timedelta(days=WINDOW_DAYS)).isoformat()
 
 
-def _item(page, value, day, before, after, status, evidence):
+def _fragment(text):
+    """A text-fragment directive (`:~:text=`) for the start of a notice, so a browser
+    scrolls to and highlights it; browsers without support open the page as usual."""
+    words = re.sub(r"[`*_\[\]]", "", text).split()[:FRAGMENT_WORDS]
+    return ":~:text=" + quote(" ".join(words), safe="").replace("-", "%2D")
+
+
+def source_of(page, value, text, found):
+    """Where a value is stated: {url, heading, cells}. `found` is the rule file's
+    sources() for the page (SPEC 12.3); the longest key prefix that matches wins."""
+    match = max((p for p in found if value.key == p or value.key.startswith(p + "/")),
+                key=len, default=None)
+    if match is not None:
+        row = found[match]
+        anchor = row.get("anchor")
+        return {"url": page.url + ("#" + anchor if anchor else ""),
+                "heading": row.get("heading"), "cells": row.get("cells")}
+    if value.kind == "text" and text:
+        return {"url": page.url + "#" + _fragment(text), "heading": None, "cells": None}
+    return {"url": page.url, "heading": None, "cells": None}
+
+
+def _item(page, value, day, before, after, status, evidence, found=None):
     old = before.value if before else None
     new = after.value if after else None
     numeric = value.kind in ("price", "limit")
@@ -61,10 +86,11 @@ def _item(page, value, day, before, after, status, evidence):
         "boundary_basis": value.tz or "UTC",
         "status": status,
         "evidence": evidence,
+        "source": source_of(page, value, new or old, found or {}),
     }
 
 
-def deadline_items(page, values, evidence, archive_urls, now, resolve=zone):
+def deadline_items(page, values, evidence, archive_urls, now, resolve=zone, found=None):
     """One item per value per segment boundary no older than 90 days."""
     items = []
     for key, value in values.items():
@@ -76,11 +102,11 @@ def deadline_items(page, values, evidence, archive_urls, now, resolve=zone):
             items.append(_item(
                 page, value, day, segment_on(value, eve), segment_on(value, day),
                 "upcoming" if day > today else "in_effect",
-                {**evidence, "archive_url": archive_urls.get(key)}))
+                {**evidence, "archive_url": archive_urls.get(key)}, found))
     return items
 
 
-def record_items(page, records, archive_urls, now, resolve=zone):
+def record_items(page, records, archive_urls, now, resolve=zone, found=None):
     """Items for boundaries already crossed, from `cause: schedule` changes, so that a
     deadline stays after the vendor removes the old line. `records` is [(Change,
     evidence)], oldest first."""
@@ -91,7 +117,8 @@ def record_items(page, records, archive_urls, now, resolve=zone):
         if day < _oldest(value, now, resolve)[1]:
             continue
         item = _item(page, value, day, change.before_segment, change.after_segment,
-                     "in_effect", {**evidence, "archive_url": archive_urls.get(change.key)})
+                     "in_effect", {**evidence, "archive_url": archive_urls.get(change.key)},
+                     found)
         items[item["id"]] = item
     return list(items.values())
 
@@ -139,7 +166,8 @@ def _fetched_at(db, snapshot_id):
     return rows[0]["requested_at"] if rows else None
 
 
-def build_files(db, pages, now, resolve=zone):
+def build_files(db, pages, now, resolve=zone, sources=None):
+    """`sources(page)` gives the rule file's sources() for the page's baseline body, or {}."""
     stamps = [
         row["at"] for row in db.query(
             "SELECT MAX(created_at) AS at FROM snapshots UNION ALL "
@@ -167,9 +195,10 @@ def build_files(db, pages, now, resolve=zone):
                 "AND archive_url IS NOT NULL ORDER BY detected_at, change_id", (page.id,))
         }
         evidence = {"raw_sha256": base[0]["raw_sha256"], "fetched_at": base[0]["requested_at"]}
+        found = sources(page) if sources else {}
         carried = carried_values(db, page.id, values, resolve)
         current = deadline_items(page, {k: v for k, v in values.items() if k not in carried},
-                                 evidence, archived, now, resolve)
+                                 evidence, archived, now, resolve, found)
         for key, held in sorted(carried.items()):
             # An early tidy (SPEC 10.3): the deadline it pulled forward, and any before it,
             # cite the snapshot that stated them.
@@ -179,10 +208,10 @@ def build_files(db, pages, now, resolve=zone):
                 {**item, "evidence": {**item["evidence"], **stated}}
                 if item["effective_date"] <= held.day else item
                 for item in deadline_items(page, {key: held.value}, evidence, archived, now,
-                                           resolve)]
+                                           resolve, found)]
         items += merge_items(
             current,
-            record_items(page, _schedule_records(db, page.id), archived, now, resolve),
+            record_items(page, _schedule_records(db, page.id), archived, now, resolve, found),
             values.keys())
     records = [change_record(change_from_row(row)) for row in db.query("SELECT * FROM changes")]
     return {
@@ -282,9 +311,9 @@ class GitPublisher:
         self._git("push")   # also sends a commit whose earlier push failed
 
 
-def run_export(db, config, clock, publisher, publish=True, resolve=zone):
+def run_export(db, config, clock, publisher, publish=True, resolve=zone, sources=None):
     """Write the files; publish while a change has not yet reached the site repo."""
-    files = build_files(db, config.pages, clock.now(), resolve)
+    files = build_files(db, config.pages, clock.now(), resolve, sources)
     changed = write_if_changed(config.export_dir, files)
     marker = Path(config.data_dir) / "publish.pending"
     if changed:

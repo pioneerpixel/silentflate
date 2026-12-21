@@ -51,7 +51,8 @@ def _paragraphs(markdown):
     return [" ".join(p.split("\n")) for p in re.split(r"\n\s*\n", "\n".join(lines)) if p.strip()]
 
 
-def _table(section, heading, before, markup):
+def _layout(before, markup):
+    """(header, tier, rows) of a price table, or None for any other table."""
     # Source line breaks separate the prices inside a cell.
     (rows,) = tables(markup.replace("\n", "<br>"))
     rows = [[cell.strip() for cell in row] for row in rows]
@@ -59,19 +60,50 @@ def _table(section, heading, before, markup):
     if len(header) != 3 or header[1] != "Free Tier" or not header[2].startswith("Paid Tier"):
         if "$" in markup:
             raise ValueError("a table with prices has unknown columns")
-        return []
+        return None
     lines = [line.strip() for line in before.splitlines() if line.strip()]
     tier = lines[-1].lower() if lines and lines[-1] in _TIERS else "standard"
     if "contributor-tier" in markup:
         tier = "contributor"
+    rows = [row for row in rows[1:] if not plain(row[0]).startswith("Used to improve")]
+    return header, tier, rows
+
+
+def sources(body):
+    """Where the values come from, for the site's previews (not part of any value):
+    {key prefix: {"anchor", "heading", "cells"}} with one entry per table row; "cells"
+    holds [column header, [lines of the cell]] pairs as the page states them."""
+    text = "\n".join(pre_blocks(body))
+    found = {}
+    for heading, anchor, section in markdown_sections(text):
+        heading = plain(heading)
+        name = slug(anchor or heading)
+        parts = _TABLE_RE.split(section)
+        for i in range(1, len(parts), 2):
+            layout = _layout(parts[i - 1], parts[i])
+            if not layout:
+                continue
+            header, tier, rows = layout
+            for row in rows:
+                cells = [[header[0] or "", [plain(row[0])]]] + [
+                    [column, [plain(line) for line in cell.split("\n") if plain(line)]]
+                    for column, cell in zip(header[1:], row[1:])]
+                found[f"{name}/{tier}/{slug(plain(row[0]))}"] = {
+                    "anchor": anchor, "heading": f"{heading}, {tier}", "cells": cells}
+    return found
+
+
+def _table(section, heading, before, markup):
+    layout = _layout(before, markup)
+    if not layout:
+        return []
+    header, tier, rows = layout
     default = "per_1m_tokens" if "per 1M tokens" in header[2] else \
         "per_request" if "per request" in header[2] else None
 
     values = []
-    for row in rows[1:]:
+    for row in rows:
         name = plain(row[0])
-        if name.startswith("Used to improve"):
-            continue
         for column, cell in zip(("free", "paid"), row[1:]):
             key = f"{section}/{tier}/{slug(name)}/{column}"
             label = f"{heading}, {tier}, {name}, {column} tier"

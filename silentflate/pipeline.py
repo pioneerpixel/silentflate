@@ -669,6 +669,31 @@ def process_page(deps, run_id, page, fetch=True):
 
 # -- the run -----------------------------------------------------------------
 
+def page_sources(deps):
+    """For the export (SPEC 12.3): page -> the rule file's sources() of the baseline's own
+    raw body, or {} when the rule file has none or anything fails. Previews only: a failure
+    here never stops the export."""
+    def sources(page):
+        try:
+            rules = deps.load_rules(page.extractor)
+            if not hasattr(rules, "sources"):
+                return {}
+            rows = deps.db.query(
+                "SELECT s.raw_sha256, f.headers_json FROM page_state p "
+                "JOIN snapshots s ON s.snapshot_id = p.baseline_snapshot_id "
+                "JOIN fetches f ON f.fetch_id = s.fetch_id WHERE p.page_id = ?", (page.id,))
+            if not rows:
+                return {}
+            content_type = json.loads(rows[0]["headers_json"]).get("content-type")
+            body = decode_body(deps.rawstore.get(rows[0]["raw_sha256"]), content_type)
+            found = rules.sources(body)
+            return found if isinstance(found, dict) else {}
+        except Exception as exc:   # a preview is never worth failing the export for
+            log.warning("%s: no source previews: %s", page.id, safe(type(exc).__name__))
+            return {}
+    return sources
+
+
 def _step(name, action):
     """Run one step so that its failure does not stop the others."""
     try:
@@ -731,7 +756,7 @@ def run(deps, watch_only=False, page_id=None, publish=True):
         results.append(_step("webhook delivery", lambda: send_outbox(deps)))
         results.append(_step("export", lambda: run_export(
             deps.db, config, deps.clock, deps.publisher,
-            publish and config.git.enabled, deps.resolve)))
+            publish and config.git.enabled, deps.resolve, page_sources(deps))))
 
         attention = not all(results) or notify.counts(deps.db)["DEAD"] > 0 or any(
             (page_state(deps.db, p.id) or {}).get("status") in ("BROKEN", "BLOCKED")

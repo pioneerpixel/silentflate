@@ -587,13 +587,25 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
     "before": "0.75", "after": "1.5", "direction": "increase",
     "effective_date": "2027-01-01", "tz": null, "boundary_basis": "UTC",
     "status": "upcoming",
-    "evidence": {"raw_sha256": "…", "fetched_at": "…", "archive_url": null}
+    "evidence": {"raw_sha256": "…", "fetched_at": "…", "archive_url": null},
+    "source": {"url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash",
+               "heading": "Gemini 3.8 Flash, standard",
+               "cells": [["Feature", ["Input price"]], ["Free Tier", ["Not available"]],
+                         ["Paid Tier, per 1M tokens in USD",
+                          ["$0.75 through December 31, 2026.", "$1.50 starting January 1, 2027."]]]}
   }]
 }
 ```
 
 - `status` is `upcoming` or `in_effect`.
 - `direction` is `increase`, `decrease` or null.
+- `source` says where the value is stated, so the site can preview it and link to it. A rule file may define
+  `sources(body)`, which returns `{key prefix: {"anchor", "heading", "cells"}}` for the page; the export runs it on the
+  baseline's own raw body, and the longest prefix of the key picks the row. `url` is the page URL plus `#anchor`;
+  `cells` are `[column header, [lines]]` pairs as the page states them. Without a row, a `text` value links with a
+  text fragment (`#:~:text=` and its first words), so the browser highlights the notice; anything else links to the
+  page. `sources` is display only: it is not part of any Value, hash or verify check, and if it fails the item keeps
+  the plain page URL.
 
 `changes.json`: the full change history, `{"schema": "silentflate.changes/1", "as_of", "changes": [...]}`, sorted by
 (`detected_at`, `change_id`). Each entry is a change record, with `before` and `after` as Values and an `evidence`

@@ -34,3 +34,17 @@ def extract(body):
     if not values:
         raise ValueError("no pricing structure found")
     return values
+
+
+def sources(body):
+    """Section previews for the export: one entry per table row."""
+    found = {}
+    for block in pre_blocks(body):
+        for heading, anchor, section in markdown_sections(block):
+            for table in tables(section):
+                header = table[0]
+                for row in table[1:]:
+                    found[f"{anchor or slug(heading)}/{slug(row[0])}"] = {
+                        "anchor": anchor, "heading": heading,
+                        "cells": [[h, [c]] for h, c in zip(header, row)]}
+    return found

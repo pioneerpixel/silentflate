@@ -66,6 +66,19 @@ class GoogleTest(unittest.TestCase):
         notice = [v for k, v in values.items() if k.startswith("notices/")]
         self.assertEqual(notice[0].timeline[0].from_, "2027-01-12")
 
+    def test_sources(self):
+        body = f"<pre>{escape(GOOGLE)}</pre>"
+        found = google_pricing.sources(body)
+        self.assertEqual(found["model-one/batch/input-price"], {
+            "anchor": "model-one", "heading": "Model One, batch",
+            "cells": [["Feature", ["Input price"]], ["Free Tier", ["Not available"]],
+                      ["Paid Tier, per 1M tokens in USD",
+                       ["$0.75 through December 31, 2026.", "$1.50 starting January 1, 2027."]]]})
+        # Every value outside the notices has its row.
+        for key in run(google_pricing, body):
+            if not key.startswith("notices/"):
+                self.assertTrue(any(key.startswith(p + "/") for p in found), key)
+
     def test_google_undated_plus_starting(self):
         """An announced price next to the undated current one closes the current one;
         it used to raise "segments overlap" and mark the whole page BROKEN."""

@@ -173,7 +173,8 @@ def _export(deps, args):
             return EXIT_ATTENTION
         try:
             changed = run_export(deps.db, deps.config, deps.clock, deps.publisher,
-                                 deps.config.git.enabled and not args.no_publish, deps.resolve)
+                                 deps.config.git.enabled and not args.no_publish, deps.resolve,
+                                 pipeline.page_sources(deps))
         except PublishError as exc:
             print(f"publish failed: {safe(exc)}", file=sys.stderr)
             return EXIT_ATTENTION

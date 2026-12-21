@@ -7,8 +7,9 @@ import unittest
 from unittest import mock
 
 import demo_extractor
-from silentflate.export import GitPublisher, PublishError, run_export
-from silentflate.pipeline import load_snapshot, verify
+from silentflate.export import GitPublisher, PublishError, run_export, source_of
+from silentflate.model import Segment, Value
+from silentflate.pipeline import load_snapshot, page_sources, verify
 from silentflate.records import carried_values
 
 from fakes import Harness, PAGE_URL, fake_zone, fixture, page
@@ -16,7 +17,7 @@ from fakes import Harness, PAGE_URL, fake_zone, fixture, page
 DEARER = fixture("pricing.html").replace("$3.00", "$3.50")
 FIELDS = {"id", "vendor", "page_id", "source_url", "key", "label", "kind", "unit", "currency",
           "before", "after", "direction", "effective_date", "tz", "boundary_basis", "status",
-          "evidence"}
+          "evidence", "source"}
 
 
 class ExportTest(unittest.TestCase):
@@ -27,7 +28,8 @@ class ExportTest(unittest.TestCase):
         return json.loads((self.h.config.export_dir / name).read_bytes())
 
     def export(self, publisher=None):
-        return run_export(self.h.db, self.h.config, self.h.clock, publisher, resolve=fake_zone)
+        return run_export(self.h.db, self.h.config, self.h.clock, publisher, resolve=fake_zone,
+                          sources=page_sources(self.h.deps))
 
     def test_deadlines(self):
         h = self.h
@@ -43,9 +45,43 @@ class ExportTest(unittest.TestCase):
         self.assertEqual((item["source_url"], item["tz"], item["boundary_basis"]),
                          (PAGE_URL, "America/Los_Angeles", "America/Los_Angeles"))
         self.assertEqual(set(item["evidence"]), {"raw_sha256", "fetched_at", "archive_url"})
+        # The section and the row as the page states them, for the site's preview.
+        self.assertEqual(item["source"], {
+            "url": PAGE_URL + "#alpha-flash", "heading": "Alpha Flash",
+            "cells": [["Item", ["Input"]], ["Paid tier, per 1M tokens in USD",
+                      ["$0.75 through December 31, 2026. / $1.50 starting January 1, 2027."]]]})
         raw = (h.config.export_dir / "deadlines.json").read_bytes()
         self.assertTrue(raw.endswith(b"}\n"))
         self.assertIn(b'\n  "as_of"', raw)
+
+    def test_source_links(self):
+        page = types.SimpleNamespace(url=PAGE_URL)
+        notice = Value("notices/x", "text", None, None, None,
+                       (Segment("Starting March 1, Ultra-fast `costs` 6× the rate"),))
+        self.assertEqual(source_of(page, notice, notice.timeline[0].value, {}), {
+            "url": PAGE_URL + "#:~:text=Starting%20March%201%2C%20Ultra%2Dfast%20costs%206%C3%97"
+                              "%20the%20rate",
+            "heading": None, "cells": None})
+        price = Value("a/b/c", "price", "u", "USD", None, (Segment("1"),))
+        self.assertEqual(source_of(page, price, "1", {}),
+                         {"url": PAGE_URL, "heading": None, "cells": None})
+        found = {"a": {"anchor": "a", "heading": "A", "cells": []},
+                 "a/b": {"anchor": None, "heading": "A, b", "cells": [["x", ["y"]]]}}
+        self.assertEqual(source_of(page, price, "1", found),      # the longest prefix wins
+                         {"url": PAGE_URL, "heading": "A, b", "cells": [["x", ["y"]]]})
+
+    def test_failing_sources_keep_the_export(self):
+        h = self.h
+
+        def broken(body):
+            raise RuntimeError("layout changed")
+
+        rules = types.SimpleNamespace(**{k: getattr(demo_extractor, k) for k in (
+            "EXTRACTOR_VERSION", "MIN_VALUES", "VOLATILE_KEYS", "extract")}, sources=broken)
+        h.deps.load_rules = lambda name: rules
+        h.run(page())
+        item = self.read("deadlines.json")["items"][0]
+        self.assertEqual(item["source"], {"url": PAGE_URL, "heading": None, "cells": None})
 
     def test_sorting_window_and_expiry(self):
         body = fixture("pricing.html").replace(
