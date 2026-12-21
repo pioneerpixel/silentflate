@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>silentflate: AI API pricing deadlines</title>
+<meta name="description" content="Upcoming and recent price changes and deadlines stated on AI vendor pricing pages, recorded by silentflate.">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>silentflate</h1>
+  <p class="lede">Price changes and deadlines that AI vendors state on their pricing pages, read hourly and kept with a verifiable record of each change.</p>
+  <p class="meta" id="meta">Loading…</p>
+</header>
+
+<nav class="filters" aria-label="Filters">
+  <label>Vendor <select id="vendor"><option value="">All</option></select></label>
+  <label>Show <select id="status">
+    <option value="">Upcoming and in effect</option>
+    <option value="upcoming">Upcoming only</option>
+    <option value="in_effect">In effect only</option>
+  </select></label>
+  <label class="grow">Search <input id="search" type="search" placeholder="model, tier, notice…"></label>
+</nav>
+
+<main>
+  <section aria-labelledby="deadlines-h">
+    <h2 id="deadlines-h">Deadlines</h2>
+    <div id="deadlines"></div>
+  </section>
+  <section aria-labelledby="changes-h">
+    <h2 id="changes-h">Recorded changes</h2>
+    <div id="changes"></div>
+  </section>
+</main>
+
+<footer>
+  <p>Dates are the vendor's own. Where a page states no time zone, the change is taken to apply from 00:00 UTC.
+  Data: <a href="data/silentflate/deadlines.json">deadlines.json</a>, <a href="data/silentflate/changes.json">changes.json</a>.
+  Source: <a href="https://github.com/pioneerpixel/silentflate">github.com/pioneerpixel/silentflate</a>.</p>
+</footer>
+</body>
+</html>
