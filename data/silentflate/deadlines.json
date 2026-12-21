@@ -25,6 +25,7 @@
       },
       "source_url": "https://developers.openai.com/api/docs/pricing",
       "status": "in_effect",
+      "tiers": {},
       "tz": null,
       "unit": null,
       "vendor": "openai"
@@ -75,6 +76,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -125,6 +130,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -173,6 +182,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -221,6 +234,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -271,6 +288,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -321,6 +342,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -369,6 +394,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -417,6 +446,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -467,6 +500,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -517,6 +554,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -565,6 +606,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -613,6 +658,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -663,6 +712,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -713,6 +766,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -761,6 +818,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -809,6 +870,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -857,6 +922,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -907,6 +976,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -957,6 +1030,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_10s_audio",
       "vendor": "google"
@@ -1005,6 +1082,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1055,6 +1136,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1105,6 +1190,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_10s_audio",
       "vendor": "google"
@@ -1153,6 +1242,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1203,6 +1296,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1253,6 +1350,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_10s_audio",
       "vendor": "google"
@@ -1301,6 +1402,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1351,6 +1456,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1401,6 +1510,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_10s_audio",
       "vendor": "google"
@@ -1449,6 +1562,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1499,6 +1616,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1549,6 +1670,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_10s_audio",
       "vendor": "google"
@@ -1597,6 +1722,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1647,6 +1776,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1697,6 +1830,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_10s_audio",
       "vendor": "google"
@@ -1745,6 +1882,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1795,6 +1936,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1845,6 +1990,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_10s_audio",
       "vendor": "google"
@@ -1893,6 +2042,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1943,6 +2096,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -1993,6 +2150,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_10s_audio",
       "vendor": "google"
@@ -2043,6 +2204,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -2093,6 +2258,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2141,6 +2310,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2189,6 +2362,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2239,6 +2416,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -2289,6 +2470,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2337,6 +2522,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2385,6 +2574,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "flex"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2435,6 +2628,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -2485,6 +2682,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2533,6 +2734,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2581,6 +2786,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "priority"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2631,6 +2840,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -2681,6 +2894,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2729,6 +2946,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2777,6 +2998,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2825,6 +3050,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2873,6 +3102,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -2923,6 +3156,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -2973,6 +3210,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -3021,6 +3262,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -3069,6 +3314,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "batch"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -3119,6 +3368,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens_per_hour",
       "vendor": "google"
@@ -3169,6 +3422,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -3217,6 +3474,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -3265,6 +3526,10 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {
+        "plan": "paid",
+        "service": "standard"
+      },
       "tz": null,
       "unit": "per_1m_tokens",
       "vendor": "google"
@@ -3293,6 +3558,7 @@
       },
       "source_url": "https://developers.openai.com/api/docs/pricing",
       "status": "upcoming",
+      "tiers": {},
       "tz": null,
       "unit": null,
       "vendor": "openai"
@@ -3321,6 +3587,7 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {},
       "tz": null,
       "unit": null,
       "vendor": "google"
@@ -3349,6 +3616,7 @@
       },
       "source_url": "https://developers.openai.com/api/docs/pricing",
       "status": "upcoming",
+      "tiers": {},
       "tz": "America/Los_Angeles",
       "unit": null,
       "vendor": "openai"
@@ -3377,6 +3645,7 @@
       },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
+      "tiers": {},
       "tz": null,
       "unit": null,
       "vendor": "google"
