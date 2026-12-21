@@ -78,6 +78,35 @@ function directionCell(item) {
   return el("td", { class: "num", text: item.kind === "text" ? "notice" : "" });
 }
 
+function previewBox(item) {
+  const src = item.source || { url: item.source_url };
+  const box = el("div", { class: "preview-box" });
+  box.append(el("div", { class: "preview-head" },
+    el("span", { text: src.heading || vendorName(item.vendor) + " pricing page" }),
+    el("a", { href: src.url, rel: "noopener noreferrer", target: "_blank", text: "open on the vendor page ↗" })));
+  if (src.cells && src.cells.length) {
+    const head = el("tr"), row = el("tr");
+    for (const [header, lines] of src.cells) {
+      head.append(el("th", { text: header }));
+      const cell = el("td");
+      (Array.isArray(lines) ? lines : [lines]).forEach((line, i) => {
+        if (i) cell.append(el("br"));
+        cell.append(String(line));
+      });
+      row.append(cell);
+    }
+    box.append(el("div", { class: "table-wrap" },
+      el("table", { class: "cells" }, el("thead", {}, head), el("tbody", {}, row))));
+  } else if (item.kind === "text" && (item.after || item.before)) {
+    box.append(el("blockquote", { text: item.after || item.before }));
+  } else {
+    box.append(el("p", { class: "empty", text: "No preview for this value. Open the page to see it in context." }));
+  }
+  const fetched = item.evidence && item.evidence.fetched_at;
+  if (fetched) box.append(el("p", { class: "fineprint", text: "As stated on the page when it was fetched, " + moment(fetched) + "." }));
+  return box;
+}
+
 function matches(item, text) {
   if (!text) return true;
   const hay = [item.vendor, item.key, item.label, item.before, item.after].join(" ").toLowerCase();
@@ -109,11 +138,23 @@ function renderDeadlines() {
     const isUpcoming = rows.some((i) => i.status === "upcoming");
     const body = el("tbody");
     for (const item of rows) {
+      const src = item.source || { url: item.source_url };
+      const preview = el("tr", { class: "preview", hidden: "" },
+        el("td", { colspan: "4" }, previewBox(item)));
+      const toggle = el("button", { type: "button", class: "toggle", "aria-expanded": "false",
+        title: "Show this value as the page states it" }, item.label || item.key);
+      toggle.addEventListener("click", () => {
+        const open = preview.hidden;
+        preview.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+      });
       body.append(el("tr", {},
         el("td", {}, vendorName(item.vendor)),
-        el("td", { class: "what" }, el("a", { href: item.source_url, rel: "noopener", text: item.label || item.key })),
+        el("td", { class: "what" }, toggle, " ",
+          el("a", { class: "src", href: src.url, rel: "noopener noreferrer", target: "_blank",
+            title: "Open this section on the vendor page", text: "source ↗" })),
         valueCell(item),
-        directionCell(item)));
+        directionCell(item)), preview);
     }
     root.append(el("div", { class: "group" },
       el("h3", {}, longDate(day),
