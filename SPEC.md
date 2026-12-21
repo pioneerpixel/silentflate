@@ -650,9 +650,9 @@ changed:
 5. `git push`.
 
 The pipeline never force-pushes, rewrites pushed history or touches other files. On failure it logs, exits 1, and the next run
-retries (the export is idempotent). Pushing uses the clone's own credentials. A deploy key covers a whole repository, not
-one branch, so the site SHOULD have a repository of its own. When it is a branch of the code repository instead, rulesets
-MUST keep the key from creating, updating or deleting any other branch, and from force-pushing or deleting the site
+retries (the export is idempotent). Pushing uses the clone's own credentials: a deploy key with write access to the site's
+repository only. The site MUST NOT be a branch of the code repository. A deploy key covers a whole repository, and
+GitHub lets it use the ruleset bypass of the owner who added it, so no rule that spares the owner holds the key to one
 branch. The site rebuilds through its own push-triggered build.
 
 ## 13. CLI
