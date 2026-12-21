@@ -7,7 +7,7 @@ from pathlib import Path
 from silentflate.clock import iso
 from silentflate.pipeline import in_watch_window, run, run_lock
 
-from fakes import Harness, PAGE_URL, page
+from fakes import Harness, PAGE_URL, fixture, page
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,6 +31,16 @@ class ScheduleTest(unittest.TestCase):
         self.assertFalse(self.inside("2027-01-01T09:00:00"))
         self.assertFalse(self.inside("2027-01-02T01:00:00"))
         self.assertTrue(self.inside("2026-12-25T10:30:00"))    # manual
+
+    def test_window_after_an_early_tidy(self):
+        """The tidied page no longer shows the boundary; the watch still covers its day."""
+        self.h.run(page())
+        tidied = fixture("pricing.html").replace(
+            "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027.", "$1.50")
+        self.h.clock.set("2026-12-31T12:00:00+00:00")
+        self.h.run(page(tidied), page(tidied))
+        self.assertTrue(self.inside("2027-01-01T03:00:00"))
+        self.assertFalse(self.inside("2027-01-02T03:00:00"))
 
     def test_watch_only_fetches_inside_a_window_only(self):
         h = self.h

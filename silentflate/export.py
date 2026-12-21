@@ -44,8 +44,16 @@ def _oldest(value, now, resolve):
 
 def _fragment(text):
     """A text-fragment directive (`:~:text=`) for the start of a notice, so a browser
-    scrolls to and highlights it; browsers without support open the page as usual."""
-    words = re.sub(r"[`*_\[\]]", "", text).split()[:FRAGMENT_WORDS]
+    scrolls to and highlights it; browsers without support open the page as usual.
+
+    The words must be on the page as such, so they stop at "; " (rule files put it for a
+    line break) and before a quote mark (stored straight, often curly on the page). None
+    when nothing is left."""
+    words = re.sub(r"[`*_\[\]]", "", text.split("; ")[0]).split()[:FRAGMENT_WORDS]
+    quoted = next((i for i, word in enumerate(words) if re.search("['\"]", word)), len(words))
+    words = words[:quoted]
+    if not words:
+        return None
     return ":~:text=" + quote(" ".join(words), safe="").replace("-", "%2D")
 
 
@@ -59,8 +67,9 @@ def source_of(page, value, text, found):
         anchor = row.get("anchor")
         return {"url": page.url + ("#" + anchor if anchor else ""),
                 "heading": row.get("heading"), "cells": row.get("cells")}
-    if value.kind == "text" and text:
-        return {"url": page.url + "#" + _fragment(text), "heading": None, "cells": None}
+    fragment = _fragment(text) if value.kind == "text" and text else None
+    if fragment:
+        return {"url": page.url + "#" + fragment, "heading": None, "cells": None}
     return {"url": page.url, "heading": None, "cells": None}
 
 

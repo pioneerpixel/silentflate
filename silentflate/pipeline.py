@@ -19,12 +19,12 @@ from .extract import ExtractionError, load_rules, run_extraction
 from .fetch import decode_body, follow, is_html
 from .merkle import leaf_hash, tree_of
 from .model import (
-    Change, Incident, Snapshot, boundary_dates, change_id, short_hash, zone,
+    Change, Incident, Snapshot, boundary_dates, boundary_instant, change_id, short_hash, zone,
 )
 from .rawstore import RawStoreError
 from .records import (
-    carried_values, change_record, change_statements, incident_record, incident_statement,
-    load_segment, load_value, page_edits, walk_edits,
+    carried_values, change_record, change_statements, dropped_carries, incident_record,
+    incident_statement, load_segment, load_value, page_edits, same_value, walk_edits,
 )
 from .robots import Robots
 from .textsafe import dumps, safe
@@ -156,8 +156,11 @@ def in_watch_window(deps, page_id, now):
     if not baseline:
         return False
     today = now.date().isoformat()
+    # An early tidy hides its boundary from the page, not from the schedule (SPEC 10.3).
+    carried = carried_values(deps.db, page_id, baseline.values, deps.resolve)
     return any(today in boundary_dates(v)
-               for k, v in baseline.values.items() if k not in baseline.masked)
+               for k, v in [*baseline.values.items(), *((k, c.value) for k, c in carried.items())]
+               if k not in baseline.masked)
 
 
 # -- one page ----------------------------------------------------------------
@@ -586,6 +589,10 @@ class PageRun:
         last = parse_iso(last)
         stamp = iso(until)
         carried = carried_values(self.deps.db, self.page.id, base.values, self.deps.resolve)
+        for key, day in sorted(dropped_carries(
+                self.deps.db, self.page.id, base.values, last, self.deps.resolve).items()):
+            log.warning("%s: a rule-file update dropped the early tidy of %s; its boundary on "
+                        "%s will not alert", safe(self.page.id), safe(key), day)
         # Keys removed by an early end (SPEC 10.2 rule 3a) are not in the baseline, but their
         # last line stays in force until its boundary.
         for key in sorted(base.values.keys() | carried.keys()):
@@ -692,6 +699,30 @@ def key_tiers(deps, page, key):
         return {}
 
 
+def _checked_sources(page, found):
+    """The well-formed rows of a rule file's sources(); a bad one only loses its preview."""
+    def text(value):
+        return value is None or isinstance(value, str)
+
+    def well_formed(prefix, row):
+        return (isinstance(prefix, str) and isinstance(row, dict)
+                and text(row.get("anchor")) and text(row.get("heading"))
+                and (row.get("cells") is None or isinstance(row["cells"], (list, tuple))
+                     and all(isinstance(cell, (list, tuple)) and len(cell) == 2
+                             and isinstance(cell[0], str) and isinstance(cell[1], (list, tuple))
+                             and all(isinstance(line, str) for line in cell[1])
+                             for cell in row["cells"])))
+
+    if not isinstance(found, dict):
+        found, bad = {}, 1
+    else:
+        good = {prefix: row for prefix, row in found.items() if well_formed(prefix, row)}
+        found, bad = good, len(found) - len(good)
+    if bad:
+        log.warning("%s: %d malformed source preview(s) left out", safe(page.id), bad)
+    return found
+
+
 def page_sources(deps):
     """For the export (SPEC 12.3): page -> the rule file's sources() of the baseline's own
     raw body, or {} when the rule file has none or anything fails. Previews only: a failure
@@ -709,8 +740,7 @@ def page_sources(deps):
                 return {}
             content_type = json.loads(rows[0]["headers_json"]).get("content-type")
             body = decode_body(deps.rawstore.get(rows[0]["raw_sha256"]), content_type)
-            found = rules.sources(body)
-            return found if isinstance(found, dict) else {}
+            return _checked_sources(page, rules.sources(body))
         except Exception as exc:   # a preview is never worth failing the export for
             log.warning("%s: no source previews: %s", page.id, safe(type(exc).__name__))
             return {}
@@ -814,13 +844,16 @@ def verify(deps, page_id=None):
             problems.append(f"{name}: {type(exc).__name__}: {exc}")
 
     in_force = {}   # change_id -> the timeline in force when a page edit was labelled
+    edits = {}      # page_id -> its page edits, oldest first
     for page in db.query(f"SELECT DISTINCT page_id FROM changes{where}", args):
-        in_force.update(walk_edits(page_edits(db, page["page_id"]), deps.resolve)[1])
+        edits[page["page_id"]] = page_edits(db, page["page_id"])
+        in_force.update(walk_edits(edits[page["page_id"]], deps.resolve)[1])
     for row in db.query(f"SELECT * FROM changes{where} ORDER BY detected_at, change_id", args):
         name = f"change {row['change_id']}"
         try:
             problems += [f"{name}: {what}"
-                         for what in _verify_change(deps, row, snapshots, in_force)]
+                         for what in _verify_change(deps, row, snapshots, in_force,
+                                                    edits[row["page_id"]])]
         except Exception as exc:
             problems.append(f"{name}: {type(exc).__name__}: {exc}")
     return problems, notes
@@ -874,7 +907,35 @@ def _verify_snapshot(deps, page, row, name, problems, notes, snapshots):
             problems.append(f"{name}: re-extraction differs for {key}")
 
 
-def _verify_change(deps, row, snapshots, in_force):
+def _verify_schedule(deps, row, after, edits):
+    """SPEC 10.3: rebuild the timeline this record was evaluated on, from the page edits
+    before it, and require the record to be one that crossing() gives on it."""
+    # A page edit of the same run has the record's stamp, but the record was evaluated on
+    # the baseline before that edit.
+    state, _ = walk_edits([e for e in edits if e["detected_at"] < row["detected_at"]],
+                          deps.resolve)
+    left, held = state.get(row["key"], (None, None))
+    if held and not same_value(left, after):
+        held = None
+    value = held.value if held else after
+    if value is None:
+        return ["no timeline in force for this schedule change"]
+    wrong = []
+    if row["before_snapshot_id"] != (held.snapshot_id if held else row["after_snapshot_id"]):
+        wrong.append("before snapshot is not the one that stated the timeline in force")
+    detected = parse_iso(row["detected_at"])
+    recorded = (parse_iso(row["effective_at"]), load_segment(row["before_segment_json"]),
+                load_segment(row["after_segment_json"]))
+    # When the page was last evaluated is not stored: any moment just before a boundary.
+    starts = [boundary_instant(day, value.tz, deps.resolve) - timedelta(seconds=1)
+              for day in boundary_dates(value)]
+    if recorded not in [crossing(value, start, detected, deps.resolve)
+                        for start in starts if start < detected]:
+        wrong.append("segments or effective_at do not match the timeline in force")
+    return wrong
+
+
+def _verify_change(deps, row, snapshots, in_force, edits):
     wrong = []
     key = row["key"]
     sides = {}
@@ -900,6 +961,7 @@ def _verify_change(deps, row, snapshots, in_force):
     if row["cause"] == "schedule":
         label = schedule_label(after or before, load_segment(row["before_segment_json"]),
                                load_segment(row["after_segment_json"]))
+        wrong += _verify_schedule(deps, row, after, edits)
     else:
         # The same inputs as at detection: the timeline in force (SPEC 10.3), and whether
         # the edit added a value in this key's section.

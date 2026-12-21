@@ -12,6 +12,7 @@ from pathlib import Path
 from extractors import common, google_pricing, openai_pricing
 from silentflate.extract import run_extraction
 from silentflate.helpers import astro_props, pre_blocks, tables
+from silentflate.merkle import tree_of
 from silentflate.model import Segment
 
 AMOUNT = re.compile(r"\$(\d[\d,]*(?:\.\d+)?)")
@@ -249,6 +250,16 @@ class OpenAITest(unittest.TestCase):
                 run(openai_pricing, bad)
 
 
+# (rule file version, values, root) of the saved pages: any change in output needs a new
+# EXTRACTOR_VERSION (SPEC 6.1), and then new numbers here.
+SAVED = {
+    "google-pricing-20261220T213256Z": (
+        "google-1", 921, "60e5f3c6cdc0cee6aaa24ba4ab9b9eded08e36d1bfbd7cdb79e7932848befd0e"),
+    "openai-pricing-20261220T215201Z": (
+        "openai-2", 694, "132734a28a9d0ded409dc5f8a54b697f404a7b5454489f538860c1179c19deeb"),
+}
+
+
 class RealPageTest(unittest.TestCase):
     """Every dollar amount on a saved page must appear among the extracted values."""
 
@@ -268,6 +279,18 @@ class RealPageTest(unittest.TestCase):
             markup = "".join(re.findall(r"<table>.*?</table>", "".join(pre_blocks(body)), re.S))
             on_page = Counter(Decimal(a.replace(",", "")) for a in AMOUNT.findall(markup))
             self.assertEqual(self.amounts(run(google_pricing, body)), on_page)
+
+    def test_saved_output_is_pinned(self):
+        root = os.environ.get("SILENTFLATE_REAL_FIXTURES")
+        found = [name for name in SAVED if root and (Path(root) / name / "body.html").is_file()]
+        if not found:
+            self.skipTest("no saved real page")
+        for name in found:
+            module = google_pricing if name.startswith("google") else openai_pricing
+            values = run(module, (Path(root) / name / "body.html").read_text(encoding="utf-8"))
+            page_id = name.rpartition("-")[0]
+            self.assertEqual((module.EXTRACTOR_VERSION, len(values),
+                              tree_of(page_id, values, frozenset()).root), SAVED[name], name)
 
     def test_openai_tier_from_pane(self):
         opening = re.compile(r'<div data-content-switcher-pane="true" data-value="([a-z]+)"')

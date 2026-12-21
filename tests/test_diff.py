@@ -76,6 +76,10 @@ class DiffTest(unittest.TestCase):
         self.assertEqual(label(three, v(("2", None, "2027-05-31"), ("4", "2027-06-01"))),
                          "SCHEDULE_CHANGED")
         self.assertEqual(label(three, v(("2", None, "2027-05-31"))), "SCHEDULE_WITHDRAWN")
+        # A boundary that does not change the value is not the next one.
+        split = v(("1", None, "2026-12-24"), ("1", "2026-12-25", "2026-12-31"),
+                  ("2", "2027-01-01"))
+        self.assertEqual(pulled_forward(split, v("2"), NOW), "2027-01-01")
         # A tidy that also skips a phase is a price change now, not a tidy.
         self.assertEqual(label(three, v("3")), "PRICE_INCREASE")
         self.assertEqual(carry(NOW_AND_NEXT, v("2"), "2027-01-01").timeline,

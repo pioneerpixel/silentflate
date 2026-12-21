@@ -1,16 +1,19 @@
 import configparser
 import contextlib
+import dataclasses
 import importlib.util
 import io
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import demo_extractor
 from silentflate import config, pipeline
 
 from fakes import Harness, PAGE_URL, fake_zone, fixture, page
 
 ROOT = Path(__file__).resolve().parents[1]
+EXTRACT = demo_extractor.extract
 
 
 def unit(name):
@@ -145,6 +148,24 @@ class DryRunTest(unittest.TestCase):
         self.assertIn("demo schedule VALUE_CHANGED notices/", out)
         self.assertIn("-> - (effective 2027-01-01T00:00:00Z)", out)
         self.assertIn("differences from the baseline timelines: 0", out)
+
+    def test_dropped_early_tidy_is_reported(self):
+        tidied = fixture("pricing.html").replace(
+            "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027.", "$1.50")
+        self.h.clock.set("2026-12-31T12:00:00+00:00")
+        self.h.run(page(tidied), page(tidied))
+
+        def renamed(body):
+            return [dataclasses.replace(v, key=v.key.replace("alpha-flash/", "alpha/"))
+                    for v in EXTRACT(body)]
+
+        with mock.patch.object(demo_extractor, "EXTRACTOR_VERSION", "demo-2"), \
+                mock.patch.object(demo_extractor, "extract", renamed):
+            self.h.run(page(tidied))
+            code, out = self.dry(*self.instants)
+        self.assertEqual(code, 1, out)
+        self.assertIn("DIFFERENCE demo alpha-flash/input: a rule-file update dropped its early "
+                      "tidy; the boundary on 2027-01-01 will not alert", out)
 
     def test_stale_instant_warns(self):
         code, out = self.dry("2026-12-01T00:00:00Z")

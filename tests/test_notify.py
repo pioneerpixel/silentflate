@@ -156,6 +156,19 @@ class NotifyTest(unittest.TestCase):
         self.assertEqual([p[1]["webhook-id"] for p in h.poster.posts], ["msg_a", "msg_a"])
         self.assertEqual(notify.requeue(h.db, h.clock, change_id="nope"), 0)
 
+    def test_replay_sends_the_stored_payload(self):
+        """SPEC 12.1: `tiers` is as of queue time, and absent from messages queued before it
+        existed; a replay changes nothing in the payload."""
+        h = Harness(self, webhook={"url": URL})
+        h.run(page())
+        h.run(page(DEARER), page(DEARER))
+        h.db.batch([("UPDATE outbox SET payload = json_remove(payload, '$.data.tiers')", ())])
+        stored = h.rows("SELECT payload FROM outbox")[0]["payload"]
+        notify.requeue(h.db, h.clock, since="2026-12-20T00:00:00Z")
+        self.deliver(h)
+        self.assertEqual(h.poster.posts[-1][2].decode("utf-8"), stored)
+        self.assertNotIn("tiers", stored)
+
     def test_pipeline_holds_then_delivers_and_exits_1_on_dead(self):
         held = Harness(self)
         held.run(page())

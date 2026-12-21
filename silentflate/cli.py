@@ -13,7 +13,7 @@ from .db import Database
 from .export import GitPublisher, PublishError, run_export
 from .fetch import UrllibFetcher
 from .rawstore import FileRawStore
-from .records import load_value
+from .records import dropped_carries, load_value
 from .robots import Robots
 from .textsafe import SafeFormatter, safe
 
@@ -105,6 +105,12 @@ def _status(deps, args):
             print(f"  baseline: {body}; {safe(base['reason'])} snapshot {base['created_at']}")
         else:
             print("  baseline: none")
+        baseline = pipeline.load_snapshot(deps.db, state["baseline_snapshot_id"])
+        dropped = dropped_carries(deps.db, page.id, baseline.values, now,
+                                  deps.resolve) if baseline else {}
+        for key, day in sorted(dropped.items()):
+            print(f"  warning: a rule-file update dropped the early tidy of {safe(key)}; its "
+                  f"boundary on {day} will not alert")
         if state["status"] != "OK":
             kind = {"BROKEN": "EXTRACTOR_BROKEN", "BLOCKED": "BLOCKED_BY_ROBOTS",
                     "DEGRADED": "SOURCE_DEGRADED"}[state["status"]]

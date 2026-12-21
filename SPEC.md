@@ -301,8 +301,8 @@ Google sends neither and returns `Cache-Control: no-store`, so every Google run 
   `Persistent=true`. That is hourly, 24 fetches per page per day, about 2.4 MB a day in total.
 - `deploy/silentflate-watch.timer` runs `silentflate run --watch-only` every 15 minutes. It fetches only pages inside a
   **watch window** and otherwise exits at once. Windows are:
-  - derived automatically: for each future segment boundary date *D* on a page, 00:00–09:00 UTC on *D*, which covers
-    midnight UTC and midnight Pacific;
+  - derived automatically: for each future segment boundary date *D* on a page (early tidies included, §10.3),
+    00:00–09:00 UTC on *D*, which covers midnight UTC and midnight Pacific;
   - plus any manual windows in the config.
 - Runs never overlap: an exclusive lock on `data/run.lock` (`fcntl.flock` on POSIX, with an `msvcrt` fallback so the
   tests also run on Windows), and a second run exits 0 with a warning. If the run that holds the lock started more
@@ -453,6 +453,10 @@ carried. The schedule Change at the boundary is then the same one an untouched p
 after side is the current baseline (with no value after an early end). Nothing is stored for this: it is derived from
 the page-edit records each run.
 
+A rule-file update (§6.2) that renames such a key, or changes its value's canonical form, ends this: the old and new
+keys cannot be matched, so the boundary will not alert. Until that boundary, every run logs a warning, `status` names
+the key, and `deploy/dryrun.py` exits 1. Such updates SHOULD wait until the boundary has passed.
+
 ## 11. Per-page pipeline
 
 ### 11.1 Steps
@@ -525,7 +529,9 @@ like hundreds of `VALUE_REMOVED` records.
 - A change record carries `tiers`: the tiers the value belongs to, such as `{"service": "batch", "plan": "paid"}`, or
   `{}`. A rule file may define `tiers(key)`; both rule files read the tiers from the key, which comes from the page's
   own structure (Google: `model/service/feature/plan/…`; OpenAI: `section/service/…`). Like `source`, it is metadata:
-  not stored with the change, hashed or checked by verify, and a failing `tiers()` gives `{}`.
+  not stored with the change, hashed or checked by verify, and a failing `tiers()` gives `{}`. A message carries the
+  tiers as of queue time and a replay re-sends it as stored, while `changes.json` always reads the current rule file.
+  So the two can differ, and messages queued before the field existed lack it: receivers MUST treat it as optional.
 - `msg_id` is `msg_` + change_id (or incident_id). It stays the same across retries and replays, so receivers can
   deduplicate.
 - Headers:
@@ -625,8 +631,9 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
   baseline's own raw body, and the longest prefix of the key picks the row. `url` is the page URL plus `#anchor`;
   `cells` are `[column header, [lines]]` pairs as the page states them. Without a row, a `text` value links with a
   text fragment (`#:~:text=` and its first words), so the browser highlights the notice; anything else links to the
-  page. `sources` is display only: it is not part of any Value, hash or verify check, and if it fails the item keeps
-  the plain page URL.
+  page. The fragment stops at a `; ` (rule files put it for a line break) and before a quote mark, since those are not
+  on the page as stored. `sources` is display only: it is not part of any Value, hash or verify check. If it fails, the
+  item keeps the plain page URL; a malformed row is left out with a warning, and the others stand.
 
 `changes.json`: the full change history, `{"schema": "silentflate.changes/1", "as_of", "changes": [...]}`, sorted by
 (`detected_at`, `change_id`). Each entry is a change record, with `before` and `after` as Values and an `evidence`
@@ -643,8 +650,10 @@ changed:
 5. `git push`.
 
 The pipeline never force-pushes, rewrites pushed history or touches other files. On failure it logs, exits 1, and the next run
-retries (the export is idempotent). Pushing uses the clone's own credentials; a deploy key limited to that one repo is
-recommended. The site rebuilds through its own push-triggered build.
+retries (the export is idempotent). Pushing uses the clone's own credentials. A deploy key covers a whole repository, not
+one branch, so the site SHOULD have a repository of its own. When it is a branch of the code repository instead, rulesets
+MUST keep the key from creating, updating or deleting any other branch, and from force-pushing or deleting the site
+branch. The site rebuilds through its own push-triggered build.
 
 ## 13. CLI
 
@@ -657,7 +666,7 @@ recommended. The site rebuilds through its own push-triggered build.
 | `search <query>` | FTS5 search over changes |
 | `replay (--since ISO \| --change ID)` | re-send webhooks |
 | `export [--no-publish]` | rebuild the export files, and optionally publish |
-| `verify [--page ID]` | re-extract stored raw bodies, re-check every leaf and root hash, and confirm each change's before/after against its snapshots |
+| `verify [--page ID]` | re-extract stored raw bodies, re-check every leaf and root hash, and confirm each change's before/after against its snapshots, and each schedule change's segments, `effective_at` and before snapshot against the timeline in force (§10.3) |
 | `robots-check <url>` | show the matching group and rule for a URL |
 
 Exit codes:

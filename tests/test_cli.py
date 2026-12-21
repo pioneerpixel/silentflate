@@ -1,8 +1,10 @@
 import contextlib
+import dataclasses
 import gzip
 import io
 import types
 import unittest
+from unittest import mock
 
 import demo_extractor
 from silentflate import notify
@@ -75,6 +77,30 @@ class CliTest(unittest.TestCase):
         out = self.cli("status")[1]
         self.assertIn("  baseline: body fetched 2026-12-20T13:00:00Z (5 h old); "
                       "rebaseline snapshot 2026-12-20T18:00:00Z\n", out)
+
+    def test_status_names_a_dropped_early_tidy(self):
+        """SPEC 6.2: a bump that changes a tidied value's form loses its boundary alert."""
+        h = self.h
+        tidied = fixture("pricing.html").replace(
+            "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027.", "$1.50")
+        h.run(page())
+        h.clock.set("2026-12-31T12:00:00+00:00")
+        h.run(page(tidied), page(tidied))
+        self.assertNotIn("warning", self.cli("status")[1])
+        extract = demo_extractor.extract
+
+        def rescaled(body):
+            return [dataclasses.replace(v, unit="per_1k_tokens") for v in extract(body)]
+
+        with mock.patch.object(demo_extractor, "EXTRACTOR_VERSION", "demo-2"), \
+                mock.patch.object(demo_extractor, "extract", rescaled):
+            with self.assertLogs("silentflate", "WARNING") as logs:
+                h.run(page(tidied))
+        self.assertIn("dropped the early tidy of alpha-flash/input", "\n".join(logs.output))
+        self.assertIn("warning: a rule-file update dropped the early tidy of alpha-flash/input; "
+                      "its boundary on 2027-01-01 will not alert", self.cli("status")[1])
+        h.clock.set("2027-01-01T08:00:00+00:00")              # the boundary has passed
+        self.assertNotIn("warning", self.cli("status")[1])
 
     def test_status_with_a_missing_fetch_row(self):
         # The baseline's age comes from its fetch row; without one, status says so.

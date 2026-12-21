@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from .canon import canonical_json
 from .clock import parse_iso
 from .diff import carry, pulled_forward
-from .model import Change, ModelError, Segment, Value, zone
+from .model import Change, ModelError, Segment, Value, boundary_instant, zone
 from .textsafe import dumps
 
 
@@ -167,8 +167,15 @@ def carried_values(db, page_id, values, resolve=zone):
     rule 3a) and which still hold what that edit left: in `values` (a baseline) with the
     same canonical form, or, after an early end, still absent from it."""
     state, _ = walk_edits(page_edits(db, page_id), resolve)
-    return {
-        key: carried for key, (after, carried) in state.items()
-        if carried and (key in values if after is not None else key not in values)
-        and (after is None or same_value(after, values[key]))
-    }
+    return {key: carried for key, (after, carried) in state.items()
+            if carried and same_value(after, values.get(key))}
+
+
+def dropped_carries(db, page_id, values, now, resolve=zone):
+    """{key: boundary date} for early tidies that `values` (a baseline) no longer holds
+    although no page edit said so: a rule-file update renamed the key or changed the
+    value's form (SPEC 6.2). A boundary still ahead of `now` will then not fire."""
+    state, _ = walk_edits(page_edits(db, page_id), resolve)
+    return {key: carried.day for key, (after, carried) in state.items()
+            if carried and not same_value(after, values.get(key))
+            and boundary_instant(carried.day, carried.value.tz, resolve) > now}

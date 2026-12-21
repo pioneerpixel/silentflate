@@ -7,10 +7,12 @@ import unittest
 from unittest import mock
 
 import demo_extractor
+from silentflate.canon import canonical_json
 from silentflate.export import GitPublisher, PublishError, run_export, source_of
-from silentflate.model import Segment, Value
+from silentflate.merkle import leaf_hash
+from silentflate.model import Segment, Value, change_id
 from silentflate.pipeline import key_tiers, load_snapshot, page_sources, verify
-from silentflate.records import carried_values, walk_edits
+from silentflate.records import carried_values, load_value, walk_edits
 from silentflate.textsafe import dumps
 
 from fakes import Harness, PAGE_URL, fake_zone, fixture, page
@@ -24,6 +26,8 @@ def with_notice(text):
     """The fixture with a dated notice (read by the demo rule file; dates in UTC)."""
     return fixture("pricing.html").replace(
         "All dates are in Pacific time.", "All dates are in Pacific time.\n\n" + text)
+
+
 FIELDS = {"id", "vendor", "page_id", "source_url", "key", "label", "kind", "unit", "currency",
           "before", "after", "direction", "effective_date", "tz", "boundary_basis", "status",
           "evidence", "source", "tiers"}
@@ -92,6 +96,15 @@ class ExportTest(unittest.TestCase):
         price = Value("a/b/c", "price", "u", "USD", None, (Segment("1"),))
         self.assertEqual(source_of(page, price, "1", {}),
                          {"url": PAGE_URL, "heading": None, "cells": None})
+        # A key prefix ends at a "/": "a/b" is not where "a/bc/d" is stated.
+        other = Value("a/bc/d", "price", "u", "USD", None, (Segment("1"),))
+        self.assertEqual(source_of(page, other, "1", {"a/b": {"anchor": "b"}})["url"], PAGE_URL)
+        # Only words that are on the page as such: up to a joined line break or a quote.
+        for text, fragment in (("Input rates; No extra fee", "Input%20rates"),
+                               ("You can't submit jobs", "You")):
+            self.assertEqual(source_of(page, notice, text, {})["url"],
+                             PAGE_URL + "#:~:text=" + fragment)
+        self.assertEqual(source_of(page, notice, "'Quoted' first", {})["url"], PAGE_URL)
         found = {"a": {"anchor": "a", "heading": "A", "cells": []},
                  "a/b": {"anchor": None, "heading": "A, b", "cells": [["x", ["y"]]]}}
         self.assertEqual(source_of(page, price, "1", found),      # the longest prefix wins
@@ -336,6 +349,125 @@ class ExportTest(unittest.TestCase):
         self.assertEqual([i["effective_date"] for i in self.read("deadlines.json")["items"]
                           if i["key"].startswith("notices/")], ["2027-04-01"])
         self.assertEqual(verify(h.deps)[0], [])
+
+    def test_malformed_sources_keep_the_export(self):
+        key = "alpha-flash/input"
+        for bad in ({key: "a row"}, {1: {}}, {key: {"anchor": 1}}, {key: {"heading": []}},
+                    {key: {"cells": 5}}, {key: {"cells": [["x", [1]]]}}, {key: {"cells": ["xy"]}},
+                    "no rows"):
+            with self.subTest(str(bad)):
+                h = Harness(self)
+                good = {"beta-pro/input": {"anchor": "b", "heading": "B", "cells": None}}
+                rules = types.SimpleNamespace(**{k: getattr(demo_extractor, k) for k in (
+                    "EXTRACTOR_VERSION", "MIN_VALUES", "VOLATILE_KEYS", "extract")},
+                    sources=lambda body: {**good, **bad} if isinstance(bad, dict) else bad)
+                h.deps.load_rules = lambda name: rules
+                with self.assertLogs("silentflate", "WARNING"):
+                    self.assertEqual(h.run(page()), 0)
+                    found = page_sources(h.deps)(h.config.pages[0])
+                self.assertEqual(found, good if isinstance(bad, dict) else {})
+                item = json.loads((h.config.export_dir / "deadlines.json").read_bytes())["items"][0]
+                self.assertEqual(item["source"], {"url": PAGE_URL, "heading": None, "cells": None})
+
+    def test_sources_follow_the_baseline(self):
+        h = self.h
+        h.run(page())
+        h.run(page(DEARER), page(DEARER))
+        found = page_sources(h.deps)(h.config.pages[0])
+        self.assertEqual(found["alpha-flash/output"]["cells"][1][1], ["$3.50"])
+
+    def test_verify_checks_schedule_rows(self):
+        """SPEC 13: a schedule record must be one that the timeline in force gives, even
+        when its change_id (a plain hash of its fields) was recomputed."""
+        def tamper(h, **columns):
+            row = h.rows("SELECT * FROM changes WHERE cause = 'schedule'")[0]
+            new = {**row, **columns}
+
+            def leaf(text):
+                return text and leaf_hash(row["key"], canonical_json(load_value(text)))
+
+            new["change_id"] = change_id(row["page_id"], row["key"], leaf(new["before_json"]),
+                                         leaf(new["after_json"]), "schedule", new["effective_at"])
+            h.db.batch([("UPDATE changes SET " + ", ".join(f"{k} = ?" for k in new)
+                         + " WHERE change_id = ?", (*new.values(), row["change_id"]))])
+            return " ".join(verify(h.deps)[0])
+
+        def segment(value):
+            return dumps(Segment(value).to_dict())
+
+        for name, cells in (("untouched", []), ("tidied", ["$1.50"])):
+            cases = {
+                "after segment": {"after_segment_json": segment("9.99")},
+                "effective_at": {"effective_at": "2026-12-31T08:00:00Z"},
+                "before segment": {"before_segment_json": segment("2"),
+                                   "label": "PRICE_DECREASE"},
+            }
+            for case, columns in cases.items():
+                with self.subTest(f"{name}, {case}"):
+                    self.h = Harness(self)
+                    self._edits(cells)                       # checks that verify is clean
+                    self.assertIn("do not match the timeline", tamper(self.h, **columns))
+        self.h = Harness(self)
+        self._edits(["$1.50"])
+        row = self.h.rows("SELECT * FROM changes WHERE cause = 'schedule'")[0]
+        self.assertIn("before snapshot is not the one", tamper(
+            self.h, before_json=row["after_json"], before_snapshot_id=row["after_snapshot_id"],
+            before_raw_sha256=row["after_raw_sha256"]))
+
+    def test_verify_schedule_in_the_run_of_an_edit(self):
+        """A tidy first seen after the boundary is stamped like the crossing it follows."""
+        h = self.h
+        h.run(page())
+        h.clock.set("2027-01-01T08:00:00+00:00")
+        tidied = fixture("pricing.html").replace(LINE, "$1.50")
+        h.run(page(tidied), page(tidied))
+        self.assertEqual(h.count("changes"), 2)
+        self.assertEqual(verify(h.deps)[0], [])
+
+    def test_verify_schedule_after_the_carry_ended(self):
+        """Verify replays only the edits before the crossing: one in the same run, which
+        ends the carry, does not count."""
+        h = self.h
+        h.run(page())
+        h.clock.set("2026-12-31T19:00:00+00:00")
+        tidied = fixture("pricing.html").replace(LINE, "$1.50")
+        h.run(page(tidied), page(tidied))
+        h.clock.set("2027-01-01T09:00:00+00:00")
+        dearer = fixture("pricing.html").replace(LINE, "$3.00")
+        h.run(page(dearer), page(dearer))
+        rows = h.rows("SELECT * FROM changes ORDER BY rowid")
+        self.assertEqual([r["cause"] for r in rows], ["page_edit", "page_edit", "schedule"])
+        self.assertEqual(rows[1]["detected_at"], rows[2]["detected_at"])
+        self.assertEqual(verify(h.deps)[0], [])
+
+    def test_verify_schedule_after_a_dropped_carry(self):
+        """A boundary the page still states after a rule-file update dropped the carry is
+        checked against the page's own timeline, not the dropped one."""
+        h = self.h
+        h.run(page())
+        h.clock.set("2026-12-31T19:00:00+00:00")
+        body = fixture("pricing.html").replace(
+            LINE, "$1.50 / $2.00 starting February 1, 2027.")
+        h.run(page(body), page(body))
+        state = h.rows("SELECT baseline_snapshot_id FROM page_state")[0]
+        values = load_snapshot(h.db, state["baseline_snapshot_id"]).values
+        self.assertEqual(list(carried_values(h.db, h.rows(
+            "SELECT page_id FROM page_state")[0]["page_id"], values, fake_zone)),
+            ["alpha-flash/input"])
+        extract = demo_extractor.extract
+
+        def rescaled(body):
+            return [dataclasses.replace(v, unit="per_1k_tokens") for v in extract(body)]
+
+        with mock.patch.object(demo_extractor, "EXTRACTOR_VERSION", "demo-2"), \
+                mock.patch.object(demo_extractor, "extract", rescaled), \
+                self.assertLogs("silentflate", "WARNING"):
+            h.run(page(body))
+            h.clock.set("2027-02-01T09:00:00+00:00")
+            h.run(page(body))
+            rows = h.rows("SELECT * FROM changes WHERE cause = 'schedule'")
+            self.assertEqual([r["effective_at"] for r in rows], ["2027-02-01T08:00:00Z"])
+            self.assertEqual(verify(h.deps)[0], [])
 
     def test_carry_needs_the_value_the_tidy_left(self):
         """A later edit is measured from the carried timeline only while its before side

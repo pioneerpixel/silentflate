@@ -34,7 +34,7 @@ from silentflate.model import (   # noqa: E402
     FetchResult, boundary_dates, boundary_instant, effective_value,
 )
 from silentflate.rawstore import FileRawStore   # noqa: E402
-from silentflate.records import carried_values   # noqa: E402
+from silentflate.records import carried_values, dropped_carries   # noqa: E402
 from silentflate.textsafe import safe   # noqa: E402
 
 # 2027-03-01 08:00Z is the end of the OpenAI promotion (2027-02-28, Pacific time), the one
@@ -214,6 +214,18 @@ def main(argv=None, resolve=None):
             deps = cli.build_deps(config, overrides)
             seen = {r["change_id"] for r in db.query("SELECT change_id FROM changes")}
             differences = []
+            for page in config.pages:
+                state = pipeline.page_state(db, page.id)
+                if state["last_evaluated_at"]:
+                    values = pipeline.load_snapshot(db, state["baseline_snapshot_id"]).values
+                    differences += [
+                        f"{page.id} {safe(key)}: a rule-file update dropped its early tidy; "
+                        f"the boundary on {day} will not alert"
+                        for key, day in sorted(dropped_carries(
+                            db, page.id, values, parse_iso(state["last_evaluated_at"]),
+                            deps.resolve).items())]
+            for difference in differences:
+                print(f"DIFFERENCE {difference}")
             for instant in args.instants:
                 clock.moment = parse_iso(instant)
                 last = {p.id: (pipeline.page_state(db, p.id) or {}).get("last_evaluated_at")
