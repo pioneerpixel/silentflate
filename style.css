@@ -69,3 +69,8 @@ table.cells th, table.cells td { border-top: 0; }
 table.cells tbody td { border-top: 1px solid var(--line); }
 blockquote { margin: 0; padding-left: 0.75rem; border-left: 3px solid var(--line); }
 .fineprint { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.75rem; }
+.tiers { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; }
+.chip.tier { color: var(--fg); }
+.chip.plan { font-style: italic; }
+.preview-part + .preview-part { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+[hidden] { display: none !important; }
