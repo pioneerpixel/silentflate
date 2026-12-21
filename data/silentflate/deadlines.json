@@ -18,6 +18,11 @@
       "kind": "text",
       "label": "Fine-tuning is closed to new users. Starting December 15, 2026, you can't submit new self-serve fine-tuning jobs.",
       "page_id": "openai-pricing",
+      "source": {
+        "cells": null,
+        "heading": null,
+        "url": "https://developers.openai.com/api/docs/pricing#:~:text=Fine%2Dtuning%20is%20closed%20to%20new%20users.%20Starting%20December"
+      },
       "source_url": "https://developers.openai.com/api/docs/pricing",
       "status": "in_effect",
       "tz": null,
@@ -41,6 +46,33 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, batch, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.0375 through December 31, 2026.",
+              "$0.075 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -64,6 +96,33 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, batch, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.0375 through December 31, 2026.",
+              "$0.075 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -87,6 +146,31 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, batch, Input price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.375 through December 31, 2026.",
+              "$0.75 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -110,6 +194,31 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, batch, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$1.875 through December 31, 2026.",
+              "$3.75 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -133,6 +242,33 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, flex, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.0375 through December 31, 2026.",
+              "$0.075 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -156,6 +292,33 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, flex, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.0375 through December 31, 2026.",
+              "$0.075 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -179,6 +342,31 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, flex, Input price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.375 through December 31, 2026.",
+              "$0.75 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -202,6 +390,31 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, flex, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$1.875 through December 31, 2026.",
+              "$3.75 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -225,6 +438,33 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, priority, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.135 through December 31, 2026.",
+              "$0.27 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -248,6 +488,33 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, priority, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.135 through December 31, 2026.",
+              "$0.27 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -271,6 +538,31 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, priority, Input price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$1.35 through December 31, 2026.",
+              "$2.70 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -294,6 +586,31 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, priority, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$6.75 through December 31, 2026.",
+              "$13.50 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -317,6 +634,33 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, standard, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.075 through December 31, 2026.",
+              "$0.15 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -340,6 +684,33 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, standard, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.075 through December 31, 2026.",
+              "$0.15 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -363,6 +734,31 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, standard, Input price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.75 through December 31, 2026.",
+              "$1.50 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -386,6 +782,31 @@
       "kind": "price",
       "label": "Gemini 3.6 Flash, standard, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$3.75 through December 31, 2026.",
+              "$7.50 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.6 Flash, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -409,6 +830,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, batch, Input price, paid tier: ... (text)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.25 (text) through December 31, 2026.",
+              "$0.50 (text) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -432,6 +878,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, batch, Output price, paid tier: ... (audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$3.00 (audio) through December 31, 2026.",
+              "$6.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.00075 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0015 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -455,6 +928,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, batch, Output price, paid tier: Equivalent to ... per 10s audio",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$3.00 (audio) through December 31, 2026.",
+              "$6.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.00075 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0015 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -478,6 +978,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, flex, Input price, paid tier: ... (text)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.25 (text) through December 31, 2026.",
+              "$0.50 (text) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -501,6 +1026,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, flex, Output price, paid tier: ... (audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$3.00 (audio) through December 31, 2026.",
+              "$6.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.00075 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0015 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -524,6 +1076,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, flex, Output price, paid tier: Equivalent to ... per 10s audio",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$3.00 (audio) through December 31, 2026.",
+              "$6.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.00075 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0015 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -547,6 +1126,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, priority, Input price, paid tier: ... (text)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.90 (text) through December 31, 2026.",
+              "$1.80 (text) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -570,6 +1174,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, priority, Output price, paid tier: ... (audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$10.80 (audio) through December 31, 2026.",
+              "$21.60 (audio) starting January 1, 2027.",
+              "Equivalent to $0.0027 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0054 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -593,6 +1224,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, priority, Output price, paid tier: Equivalent to ... per 10s audio",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$10.80 (audio) through December 31, 2026.",
+              "$21.60 (audio) starting January 1, 2027.",
+              "Equivalent to $0.0027 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0054 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -616,6 +1274,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, standard, Input price, paid tier: ... (text)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.50 (text) through December 31, 2026.",
+              "$1.00 (text) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -639,6 +1322,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, standard, Output price, paid tier: ... (audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$6.00 (audio) through December 31, 2026.",
+              "$12.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.0015 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.003 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -662,6 +1372,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash-Lite TTS, standard, Output price, paid tier: Equivalent to ... per 10s audio",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$6.00 (audio) through December 31, 2026.",
+              "$12.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.0015 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.003 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash-Lite TTS, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-lite-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -685,6 +1422,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, batch, Input price, paid tier: ... (text)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.25 (text) through December 31, 2026.",
+              "$0.50 (text) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -708,6 +1470,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, batch, Output price, paid tier: ... (audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$4.50 (audio) through December 31, 2026.",
+              "$9.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.001125 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.00225 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -731,6 +1520,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, batch, Output price, paid tier: Equivalent to ... per 10s audio",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$4.50 (audio) through December 31, 2026.",
+              "$9.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.001125 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.00225 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -754,6 +1570,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, flex, Input price, paid tier: ... (text)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.25 (text) through December 31, 2026.",
+              "$0.50 (text) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -777,6 +1618,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, flex, Output price, paid tier: ... (audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$4.50 (audio) through December 31, 2026.",
+              "$9.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.001125 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.00225 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -800,6 +1668,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, flex, Output price, paid tier: Equivalent to ... per 10s audio",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$4.50 (audio) through December 31, 2026.",
+              "$9.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.001125 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.00225 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -823,6 +1718,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, priority, Input price, paid tier: ... (text)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.90 (text) through December 31, 2026.",
+              "$1.80 (text) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -846,6 +1766,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, priority, Output price, paid tier: ... (audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$16.20 (audio) through December 31, 2026.",
+              "$32.40 (audio) starting January 1, 2027.",
+              "Equivalent to $0.00405 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0081 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -869,6 +1816,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, priority, Output price, paid tier: Equivalent to ... per 10s audio",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$16.20 (audio) through December 31, 2026.",
+              "$32.40 (audio) starting January 1, 2027.",
+              "Equivalent to $0.00405 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0081 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -892,6 +1866,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, standard, Input price, paid tier: ... (text)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.50 (text) through December 31, 2026.",
+              "$1.00 (text) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -915,6 +1914,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, standard, Output price, paid tier: ... (audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$9.00 (audio) through December 31, 2026.",
+              "$18.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.00225 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0045 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -938,6 +1964,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash TTS, standard, Output price, paid tier: Equivalent to ... per 10s audio",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$9.00 (audio) through December 31, 2026.",
+              "$18.00 (audio) starting January 1, 2027.",
+              "Equivalent to $0.00225 per 10s audio through December 31, 2026.",
+              "Equivalent to $0.0045 per 10s audio starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash TTS, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash-tts"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -961,6 +2014,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, batch, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.0375 through December 31, 2026.",
+              "$0.075 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -984,6 +2064,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, batch, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.0375 through December 31, 2026.",
+              "$0.075 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1007,6 +2114,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, batch, Input price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.375 through December 31, 2026.",
+              "$0.75 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1030,6 +2162,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, batch, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$1.875 through December 31, 2026.",
+              "$3.75 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1053,6 +2210,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, flex, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.0375 through December 31, 2026.",
+              "$0.075 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1076,6 +2260,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, flex, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.0375 through December 31, 2026.",
+              "$0.075 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1099,6 +2310,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, flex, Input price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.375 through December 31, 2026.",
+              "$0.75 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1122,6 +2358,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, flex, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$1.875 through December 31, 2026.",
+              "$3.75 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, flex",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1145,6 +2406,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, priority, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.135 through December 31, 2026.",
+              "$0.27 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1168,6 +2456,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, priority, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.135 through December 31, 2026.",
+              "$0.27 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1191,6 +2506,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, priority, Input price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$1.35 through December 31, 2026.",
+              "$2.70 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1214,6 +2554,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, priority, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$6.75 through December 31, 2026.",
+              "$13.50 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, priority",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1237,6 +2602,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, standard, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.075 through December 31, 2026.",
+              "$0.15 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1260,6 +2652,33 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, standard, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.075 through December 31, 2026.",
+              "$0.15 starting January 1, 2027.",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026.",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1283,6 +2702,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, standard, Input price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.75 through December 31, 2026.",
+              "$1.50 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1306,6 +2750,31 @@
       "kind": "price",
       "label": "Gemini 3.8 Flash, standard, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$3.75 through December 31, 2026.",
+              "$7.50 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini 3.8 Flash, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1329,6 +2798,31 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Streaming Preview, standard, Input price, paid tier: ... (text / image / video / audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$1.00 (text / image / video / audio) through December 31, 2026. \\\\",
+              "$2.00 (text / image / video / audio) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Streaming Preview, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2-streaming"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1352,6 +2846,31 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Streaming Preview, standard, Output price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$5.00 through December 31, 2026. \\\\",
+              "$10.00 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Streaming Preview, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2-streaming"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1375,6 +2894,33 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Preview, batch, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.05 through December 31, 2026. \\\\",
+              "$0.10 starting January 1, 2027. \\\\",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026. \\\\",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Preview, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1398,6 +2944,33 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Preview, batch, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.05 through December 31, 2026. \\\\",
+              "$0.10 starting January 1, 2027. \\\\",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026. \\\\",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Preview, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1421,6 +2994,31 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Preview, batch, Input price, paid tier: ... (text / image / video / audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.50 (text / image / video / audio) through December 31, 2026. \\\\",
+              "$1.00 (text / image / video / audio) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Preview, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1444,6 +3042,31 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Preview, batch, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$2.50 through December 31, 2026. \\\\",
+              "$5.00 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Preview, batch",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1467,6 +3090,33 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Preview, standard, Context caching price, paid tier: ... / 1,000,000 tokens per hour (storage price)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.10 through December 31, 2026. \\\\",
+              "$0.20 starting January 1, 2027. \\\\",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026. \\\\",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Preview, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1490,6 +3140,33 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Preview, standard, Context caching price, paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Context caching price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Not available"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$0.10 through December 31, 2026. \\\\",
+              "$0.20 starting January 1, 2027. \\\\",
+              "$0.50 / 1,000,000 tokens per hour (storage price) through December 31, 2026. \\\\",
+              "$1.00 / 1,000,000 tokens per hour (storage price) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Preview, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1513,6 +3190,31 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Preview, standard, Input price, paid tier: ... (text / image / video / audio)",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Input price"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$1.00 (text / image / video / audio) through December 31, 2026. \\\\",
+              "$2.00 (text / image / video / audio) starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Preview, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1536,6 +3238,31 @@
       "kind": "price",
       "label": "Gemini Robotics ER 2 Preview, standard, Output price (including thinking tokens), paid tier",
       "page_id": "google-pricing",
+      "source": {
+        "cells": [
+          [
+            "Feature",
+            [
+              "Output price (including thinking tokens)"
+            ]
+          ],
+          [
+            "Free Tier",
+            [
+              "Free of charge"
+            ]
+          ],
+          [
+            "Paid Tier, per 1M tokens in USD",
+            [
+              "$5.00 through December 31, 2026. \\\\",
+              "$10.00 starting January 1, 2027."
+            ]
+          ]
+        ],
+        "heading": "Gemini Robotics ER 2 Preview, standard",
+        "url": "https://aistudio.google.com/docs/pricing#gemini-robotics-er-2"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1559,6 +3286,11 @@
       "kind": "text",
       "label": "For GPT-6 Astra for Law, GPT-6.2 Astra for Law, GPT-6 Rosalind, and the Healthcare model configurations listed here, pro",
       "page_id": "openai-pricing",
+      "source": {
+        "cells": null,
+        "heading": null,
+        "url": "https://developers.openai.com/api/docs/pricing#:~:text=For%20GPT%2D6%20Astra%20for%20Law%2C%20GPT%2D6.2%20Astra%20for"
+      },
       "source_url": "https://developers.openai.com/api/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1582,6 +3314,11 @@
       "kind": "text",
       "label": "Starting January 12, 2027, cache writes on all Gemini 4 models cost 1.25x your service tier's base input rate. In exchan",
       "page_id": "google-pricing",
+      "source": {
+        "cells": null,
+        "heading": null,
+        "url": "https://aistudio.google.com/docs/pricing#:~:text=Starting%20January%2012%2C%202027%2C%20cache%20writes%20on%20all"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
@@ -1605,6 +3342,11 @@
       "kind": "text",
       "label": "Promotional Ultrafast pricing for GPT-6.2 Astra and Sol ends February 28, 2027 (Pacific time). Starting March 1, Ultrafa",
       "page_id": "openai-pricing",
+      "source": {
+        "cells": null,
+        "heading": null,
+        "url": "https://developers.openai.com/api/docs/pricing#:~:text=Promotional%20Ultrafast%20pricing%20for%20GPT%2D6.2%20Astra%20and%20Sol"
+      },
       "source_url": "https://developers.openai.com/api/docs/pricing",
       "status": "upcoming",
       "tz": "America/Los_Angeles",
@@ -1628,6 +3370,11 @@
       "kind": "text",
       "label": "Warning: Gemini 2.5 Flash Image (`gemini-2.5-flash-image`) is deprecated and will be shut down on March 15, 2027; migrat",
       "page_id": "google-pricing",
+      "source": {
+        "cells": null,
+        "heading": null,
+        "url": "https://aistudio.google.com/docs/pricing#:~:text=Warning%3A%20Gemini%202.5%20Flash%20Image%20%28gemini%2D2.5%2Dflash%2Dimage%29%20is%20deprecated"
+      },
       "source_url": "https://aistudio.google.com/docs/pricing",
       "status": "upcoming",
       "tz": null,
