@@ -94,8 +94,36 @@ class NotifyTest(unittest.TestCase):
             h.clock.advance(seconds=1)
         h.clock.moment = start
         h.clock.advance(hours=72)
+        sent = len(h.poster.posts)
+        with self.assertLogs("silentflate", "WARNING"):
+            self.deliver(h)
+        self.assertEqual((self.message(h)["state"], len(h.poster.posts)), ("DEAD", sent + 1))
+        self.deliver(h)                                    # dead: no more attempts
+        self.assertEqual(len(h.poster.posts), sent + 1)
+
+    def test_message_is_tried_before_it_dies(self):
+        """Age alone does not kill a message: it may have aged while nothing could be sent."""
+        # The secret was unusable for 73 hours after the message was queued.
+        h = Harness(self, webhook={"url": URL})
+        h.run(page())
+        env, h.deps.env = h.deps.env, {}
+        with self.assertLogs("silentflate", "ERROR"):
+            self.assertEqual(h.run(page(DEARER), page(DEARER)), 1)
+        self.assertEqual(notify.counts(h.db)["PENDING"], 1)
+        h.deps.env = env
+        self.assertEqual(h.run(page(DEARER), hours=73), 0)
+        self.assertEqual((notify.counts(h.db)["DELIVERED"], len(h.poster.posts)), (1, 1))
+
+        # One failure, then the box was off for three days.
+        h = Harness(self)
+        self.queue(h, has_url=True)
+        h.poster.replies = [OSError("down")]
+        with self.assertLogs("silentflate", "WARNING"):
+            self.deliver(h)
+        h.clock.advance(hours=73)
         self.deliver(h)
-        self.assertEqual(self.message(h)["state"], "DEAD")
+        self.assertEqual((self.message(h)["state"], self.message(h)["attempts"]),
+                         ("DELIVERED", 2))
 
     def test_pass_stops_on_network_failure(self):
         # 2027-01-01 alone queues about 70 messages. With the receiver down, one timeout
@@ -181,7 +209,8 @@ class NotifyTest(unittest.TestCase):
         h.poster.replies = [(500, b"")] * 10
         with self.assertLogs("silentflate", "WARNING"):
             self.assertEqual(h.run(page(DEARER), page(DEARER)), 0)
-        self.assertEqual(h.run(page(DEARER), hours=80), 1)
+        with self.assertLogs("silentflate", "WARNING"):
+            self.assertEqual(h.run(page(DEARER), hours=80), 1)
         self.assertEqual(notify.counts(h.db)["DEAD"], 1)
 
 

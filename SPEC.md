@@ -553,7 +553,8 @@ like hundreds of `VALUE_REMOVED` records.
   lock for 15 s per message: 2027-01-01 alone produces about 70 messages. An HTTP error status (any non-2xx reply)
   does not stop the pass, since the receiver answered; that message alone gets its retry.
 - Retry backoff: 5 m, 30 m, 2 h, 5 h, 10 h, then every 10 h, each ±20 % jitter.
-- 72 h after creation a message is `DEAD`.
+- From 72 h after it was queued (or replayed), a message whose next attempt fails is `DEAD`. Age alone never makes it so:
+  it may have aged while nothing could be sent (an unusable secret, or the box was off), and then still gets an attempt.
 - **No URL configured (the current state):** messages are `HELD`. They do not age and are never attempted.
   - Once a URL is set, `HELD` messages younger than 72 h become `PENDING`.
   - Older ones need `silentflate replay --since`.

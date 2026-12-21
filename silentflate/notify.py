@@ -103,13 +103,10 @@ def deliver(db, clock, poster, url, key, rng=random.random):
     if not url:
         db.batch([("UPDATE outbox SET state = 'HELD' WHERE state = 'PENDING'", ())])
         return
-    db.batch([
-        ("UPDATE outbox SET state = 'PENDING', next_attempt_at = ? "
-         "WHERE state = 'HELD' AND queued_at > ?", (iso(now), cutoff)),
-        ("UPDATE outbox SET state = 'DEAD' WHERE state = 'PENDING' AND queued_at <= ?", (cutoff,)),
-    ])
+    db.batch([("UPDATE outbox SET state = 'PENDING', next_attempt_at = ? "
+               "WHERE state = 'HELD' AND queued_at > ?", (iso(now), cutoff))])
     due = db.query(
-        "SELECT msg_id, payload, attempts FROM outbox WHERE state = 'PENDING' "
+        "SELECT msg_id, payload, attempts, queued_at FROM outbox WHERE state = 'PENDING' "
         "AND next_attempt_at <= ? ORDER BY created_at, msg_id", (iso(now),))
     for index, row in enumerate(due):
         body = row["payload"].encode("utf-8")
@@ -133,9 +130,13 @@ def deliver(db, clock, poster, url, key, rng=random.random):
             continue
         delay = BACKOFF_S[min(attempts, len(BACKOFF_S)) - 1] * (0.8 + 0.4 * rng())
         log.warning("delivery of %s failed: %s", safe(row["msg_id"]), safe(outcome))
-        db.batch([("UPDATE outbox SET attempts = ?, last_status = ?, next_attempt_at = ? "
-                   "WHERE msg_id = ?",
-                   (attempts, outcome, iso(now + timedelta(seconds=delay)), row["msg_id"]))])
+        # Too old only counts after a failed attempt: a message may have aged while nothing
+        # could be sent (an unusable secret, or this machine was off).
+        state = "DEAD" if row["queued_at"] <= cutoff else "PENDING"
+        db.batch([("UPDATE outbox SET state = ?, attempts = ?, last_status = ?, "
+                   "next_attempt_at = ? WHERE msg_id = ?",
+                   (state, attempts, outcome, iso(now + timedelta(seconds=delay)),
+                    row["msg_id"]))])
         if unreachable:
             # SPEC 12.1: a receiver that is down must not hold the run lock for a timeout
             # per message. The rest stay due, with no attempt counted, for the next run.
