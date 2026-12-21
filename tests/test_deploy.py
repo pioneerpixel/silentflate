@@ -128,6 +128,24 @@ class DryRunTest(unittest.TestCase):
                       "(effective 2027-01-01T08:00:00Z)", out)
         self.assertIn("differences from the baseline timelines: 0", out)
 
+    def test_early_end_is_predicted(self):
+        # A notice removed before its end date is no longer in the baseline; the line it
+        # left in force still predicts its end.
+        with_notice = fixture("pricing.html").replace(
+            "All dates are in Pacific time.", "All dates are in Pacific time.\n\n"
+            "NOTICE: The Law model is available until December 31, 2026.")
+        self.h.run(page(with_notice), page(with_notice))
+        self.h.clock.set("2026-12-31T12:00:00+00:00")
+        self.h.run(page(), page())
+        self.assertEqual([r["label"] for r in self.h.rows(
+            "SELECT label FROM changes WHERE key LIKE 'notices/%' ORDER BY rowid")],
+            ["VALUE_ADDED", "SCHEDULE_TIDIED"])
+        code, out = self.dry(*self.instants)
+        self.assertEqual(code, 0, out)
+        self.assertIn("demo schedule VALUE_CHANGED notices/", out)
+        self.assertIn("-> - (effective 2027-01-01T00:00:00Z)", out)
+        self.assertIn("differences from the baseline timelines: 0", out)
+
     def test_stale_instant_warns(self):
         code, out = self.dry("2026-12-01T00:00:00Z")
         self.assertIn("2026-12-01T00:00:00Z is not after the last evaluation of demo", out)

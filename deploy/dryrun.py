@@ -129,9 +129,9 @@ def check_step(db, pages, last, new, resolve):
         baseline = state and pipeline.load_snapshot(db, state["baseline_snapshot_id"])
         if baseline:
             held = carried_values(db, page.id, baseline.values, resolve)
+            # Values an early end removed stay in force until their boundary too.
             baseline = dataclasses.replace(baseline, values={
-                key: held[key].value if key in held else value
-                for key, value in baseline.values.items()})
+                **baseline.values, **{key: carried.value for key, carried in held.items()}})
         expected = {}
         if baseline and last.get(page.id) and state["last_evaluated_at"]:
             expected = expected_changes(baseline, parse_iso(last[page.id]),

@@ -114,34 +114,61 @@ class Carried:
     day: str          # the boundary the early tidy pulled forward
 
 
-def carried_values(db, page_id, values, resolve=zone):
-    """{key: Carried} for the values in `values` (a baseline) whose latest page edit was
-    an early tidy (SPEC 10.2 rule 3a) and which still hold what that edit left."""
-    state = {}
-    for row in db.query(
-            "SELECT key, label, detected_at, before_json, after_json, before_snapshot_id, "
-            "before_raw_sha256 FROM changes WHERE page_id = ? AND cause = 'page_edit' "
-            "ORDER BY detected_at, change_id", (page_id,)):
+# The labels an early tidy can carry (SPEC 10.2 rule 3a): plain, or with a schedule change
+# made in the same edit.
+CARRYING = ("SCHEDULE_TIDIED", "SCHEDULE_ANNOUNCED", "SCHEDULE_CHANGED", "SCHEDULE_WITHDRAWN")
+
+
+def same_value(a, b):
+    """Equal canonical form, or both absent."""
+    if a is None or b is None:
+        return a is None and b is None
+    return canonical_json(a) == canonical_json(b)
+
+
+def page_edits(db, page_id):
+    return db.query(
+        "SELECT change_id, key, label, detected_at, before_json, after_json, "
+        "before_snapshot_id, before_raw_sha256 FROM changes WHERE page_id = ? "
+        "AND cause = 'page_edit' ORDER BY detected_at, change_id", (page_id,))
+
+
+def walk_edits(rows, resolve=zone):
+    """Replay a page's page_edit rows, oldest first. Returns (state, in_force):
+    state {key: (after, Carried or None)} after the last edit, and in_force
+    {change_id: the timeline that was in force when that edit was labelled} (SPEC 10.3),
+    which is what the edit's label compares against."""
+    state, in_force = {}, {}
+    for row in rows:
         key = row["key"]
         before, after = load_value(row["before_json"]), load_value(row["after_json"])
-        day = row["label"] == "SCHEDULE_TIDIED" and pulled_forward(
-            before, after, parse_iso(row["detected_at"]), resolve)
-        carried = None
         prior = state.get(key)
-        try:
-            if day and prior and prior[1] and \
-                    canonical_json(prior[0]) == canonical_json(before):
-                # A second early tidy of the same value: keep what the first one carried.
-                first = prior[1]
-                carried = Carried(carry(first.value, after, day), first.source,
-                                  first.snapshot_id, first.raw_sha256, day)
-            elif day:
-                carried = Carried(carry(before, after, day), before,
-                                  row["before_snapshot_id"], row["before_raw_sha256"], day)
-        except ModelError:
-            carried = None   # the timelines do not join; fall back to the page as it reads
+        # Still what the last early tidy left (also when that tidy removed the value).
+        held = prior[1] if prior and prior[1] and same_value(prior[0], before) else None
+        start = held.value if held else before
+        in_force[row["change_id"]] = start
+        carried = None
+        day = row["label"] in CARRYING and pulled_forward(
+            start, after, parse_iso(row["detected_at"]), resolve)
+        if day:
+            # A second early tidy of the same value keeps the snapshot the first one cited.
+            origin = ((held.source, held.snapshot_id, held.raw_sha256) if held
+                      else (before, row["before_snapshot_id"], row["before_raw_sha256"]))
+            try:
+                carried = Carried(carry(start, after, day), *origin, day)
+            except ModelError:
+                carried = None   # the timelines do not join; the page as it reads applies
         state[key] = (after, carried)
+    return state, in_force
+
+
+def carried_values(db, page_id, values, resolve=zone):
+    """{key: Carried} for the values whose latest page edit was an early tidy (SPEC 10.2
+    rule 3a) and which still hold what that edit left: in `values` (a baseline) with the
+    same canonical form, or, after an early end, still absent from it."""
+    state, _ = walk_edits(page_edits(db, page_id), resolve)
     return {
         key: carried for key, (after, carried) in state.items()
-        if carried and key in values and canonical_json(after) == canonical_json(values[key])
+        if carried and (key in values if after is not None else key not in values)
+        and (after is None or same_value(after, values[key]))
     }

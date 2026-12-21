@@ -10,11 +10,20 @@ import demo_extractor
 from silentflate.export import GitPublisher, PublishError, run_export, source_of
 from silentflate.model import Segment, Value
 from silentflate.pipeline import key_tiers, load_snapshot, page_sources, verify
-from silentflate.records import carried_values
+from silentflate.records import carried_values, walk_edits
+from silentflate.textsafe import dumps
 
 from fakes import Harness, PAGE_URL, fake_zone, fixture, page
 
 DEARER = fixture("pricing.html").replace("$3.00", "$3.50")
+LINE = "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027."
+NOTICE = "NOTICE: The Law model is available until December 31, 2026."
+
+
+def with_notice(text):
+    """The fixture with a dated notice (read by the demo rule file; dates in UTC)."""
+    return fixture("pricing.html").replace(
+        "All dates are in Pacific time.", "All dates are in Pacific time.\n\n" + text)
 FIELDS = {"id", "vendor", "page_id", "source_url", "key", "label", "kind", "unit", "currency",
           "before", "after", "direction", "effective_date", "tz", "boundary_basis", "status",
           "evidence", "source", "tiers"}
@@ -221,6 +230,133 @@ class ExportTest(unittest.TestCase):
              for r in h.rows("SELECT * FROM changes ORDER BY rowid")],
             [("page_edit", "PRICE_INCREASE", "2027-01-01T00:00:00Z")])
         self.assertEqual(self.read("deadlines.json")["items"], [])
+
+    def _edits(self, cells):
+        """Baseline, then each cell for alpha-flash/input in turn on 2026-12-31 (Pacific
+        morning), then a run after the boundary (2027-01-01T08:00Z)."""
+        h = self.h
+        h.run(page(etag='"0"'))
+        h.clock.set("2026-12-31T19:00:00+00:00")
+        for number, cell in enumerate(cells, 1):
+            body = fixture("pricing.html").replace(LINE, cell)
+            h.run(page(body, etag=f'"{number}"'), page(body, etag=f'"{number}"'))
+        h.clock.set("2027-01-01T09:00:00+00:00")
+        h.run(page("", status=304))
+        self.assertEqual(verify(h.deps)[0], [])
+        return [(r["cause"], r["label"]) for r in h.rows("SELECT * FROM changes ORDER BY rowid")]
+
+    def test_edit_after_early_tidy(self):
+        """SPEC 10.3: after an early tidy the old line is in force until the boundary, and a
+        later edit is labelled against it, not against the tidied page."""
+        cases = {
+            # Back to the original page: nothing in force changed, so no price alert; the
+            # boundary still fires once.
+            "reverted": ([LINE], [("page_edit", "SCHEDULE_TIDIED"),
+                                  ("schedule", "PRICE_INCREASE")]),
+            # 0.75 (in force) to 1.00 is an increase, though the tidied page said 1.50.
+            "another price": (["$1.00"], [("page_edit", "PRICE_INCREASE")]),
+            "after a dated tidy": (["$1.75"], [("page_edit", "PRICE_INCREASE")]),
+        }
+        for name, (later, expected) in cases.items():
+            with self.subTest(name):
+                self.h = Harness(self)
+                first = "$1.50 starting January 1, 2027." if name == "after a dated tidy" \
+                    else "$1.50"
+                found = self._edits([first] + later)
+                self.assertEqual(found, [("page_edit", "SCHEDULE_TIDIED")] + expected)
+                events = [json.loads(r["payload"])["data"]["label"]
+                          for r in self.h.rows("SELECT payload FROM outbox ORDER BY rowid")]
+                self.assertNotIn("PRICE_DECREASE", events)
+                self.assertNotIn("VALUE_CHANGED", events)
+
+    def test_tidy_with_announcement(self):
+        """SPEC 10.2 rule 3a: a tidy that also announces a later step keeps the old line in
+        force and is labelled by rules 6-8, so the announcement alerts."""
+        h = self.h
+        found = self._edits(["$1.50 through June 30, 2027. / $2.00 starting July 1, 2027."])
+        self.assertEqual(found, [("page_edit", "SCHEDULE_ANNOUNCED"),
+                                 ("schedule", "PRICE_INCREASE")])
+        self.assertEqual(
+            [(i["effective_date"], i["before"], i["after"], i["status"])
+             for i in self.read("deadlines.json")["items"]],
+            [("2027-01-01", "0.75", "1.5", "in_effect"), ("2027-07-01", "1.5", "2", "upcoming")])
+        h.clock.set("2027-07-01T09:00:00+00:00")
+        h.run(page("", status=304))
+        rows = h.rows("SELECT * FROM changes WHERE cause = 'schedule' ORDER BY rowid")
+        self.assertEqual([(r["label"], r["effective_at"]) for r in rows],
+                         [("PRICE_INCREASE", "2027-01-01T08:00:00Z"),
+                          ("PRICE_INCREASE", "2027-07-01T08:00:00Z")])
+        self.assertEqual(verify(h.deps)[0], [])
+
+    def test_notice_ended_early(self):
+        """SPEC 10.2 rule 3a: a dated notice removed before its end date is an early end. It
+        stays in force until its date, which fires as usual, and its deadline stays."""
+        h = self.h
+        h.run(page(with_notice(NOTICE)))
+        key = [i["key"] for i in self.read("deadlines.json")["items"]
+               if i["key"].startswith("notices/")][0]
+
+        def deadline():
+            return [(i["effective_date"], i["before"], i["after"], i["status"])
+                    for i in self.read("deadlines.json")["items"] if i["key"] == key]
+
+        stated = deadline()
+        self.assertEqual(stated, [("2027-01-01", NOTICE, None, "upcoming")])
+        h.clock.set("2026-12-31T12:00:00+00:00")
+        h.run(page(fixture("pricing.html")), page(fixture("pricing.html")))   # 13:00Z
+        edit = h.rows("SELECT * FROM changes WHERE key = ?", (key,))
+        self.assertEqual([(r["cause"], r["label"]) for r in edit],
+                         [("page_edit", "SCHEDULE_TIDIED")])
+        self.assertEqual(deadline(), stated)
+        h.clock.set("2027-01-01T00:00:00+00:00")
+        h.run(page(fixture("pricing.html")))                                  # 01:00Z
+        h.run(page(fixture("pricing.html")))                                  # no second one
+        rows = h.rows("SELECT * FROM changes WHERE key = ? AND cause = 'schedule'", (key,))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["label"], rows[0]["effective_at"], rows[0]["after_json"],
+                          rows[0]["after_segment_json"]),
+                         ("VALUE_CHANGED", "2027-01-01T00:00:00Z", None, None))
+        self.assertEqual(rows[0]["before_snapshot_id"], edit[0]["before_snapshot_id"])
+        self.assertEqual(deadline(), [("2027-01-01", NOTICE, None, "in_effect")])
+        self.assertEqual(verify(h.deps)[0], [])
+
+    def test_reworded_notice_is_not_an_early_end(self):
+        """A notice added in the same section may be the same one reworded or extended,
+        so the old one is removed as before: no carried end, no boundary record."""
+        h = self.h
+        h.run(page(with_notice(NOTICE)))
+        h.clock.set("2026-12-31T12:00:00+00:00")
+        extended = with_notice("NOTICE: The Law model is available until March 31, 2027.")
+        h.run(page(extended), page(extended))
+        h.clock.set("2027-01-01T00:00:00+00:00")
+        h.run(page(extended))
+        self.assertEqual(sorted((r["cause"], r["label"]) for r in h.rows(
+            "SELECT * FROM changes WHERE key LIKE 'notices/%'")),
+            [("page_edit", "VALUE_ADDED"), ("page_edit", "VALUE_REMOVED")])
+        self.assertEqual([i["effective_date"] for i in self.read("deadlines.json")["items"]
+                          if i["key"].startswith("notices/")], ["2027-04-01"])
+        self.assertEqual(verify(h.deps)[0], [])
+
+    def test_carry_needs_the_value_the_tidy_left(self):
+        """A later edit is measured from the carried timeline only while its before side
+        is what the tidy left; a value changed without a page edit (a rebaseline) is not."""
+        def row(change_id, at, before, after, label):
+            return {"change_id": change_id, "key": "k", "label": label, "detected_at": at,
+                    "before_json": dumps(before.to_record()),
+                    "after_json": dumps(after.to_record()),
+                    "before_snapshot_id": "s" + change_id, "before_raw_sha256": "r" + change_id}
+
+        stated = Value("k", "price", "u", "USD", None,
+                       (Segment("0.75", None, "2026-12-31"), Segment("1.5", "2027-01-01")))
+        tidied = Value("k", "price", "u", "USD", None, (Segment("1.5"),))
+        renamed = dataclasses.replace(tidied, unit="w")
+        cheaper = dataclasses.replace(tidied, timeline=(Segment("1"),))
+        later = dataclasses.replace(renamed, timeline=(Segment("1"),))
+        rows = [row("1", "2026-12-31T12:00:00Z", stated, tidied, "SCHEDULE_TIDIED"),
+                row("2", "2026-12-31T13:00:00Z", tidied, cheaper, "PRICE_INCREASE")]
+        self.assertEqual(walk_edits(rows, fake_zone)[1]["2"].timeline, stated.timeline)
+        rows[1] = row("2", "2026-12-31T13:00:00Z", renamed, later, "PRICE_DECREASE")
+        self.assertEqual(walk_edits(rows, fake_zone)[1]["2"], renamed)
 
     def test_renamed_key_is_one_deadline(self):
         h = self.h

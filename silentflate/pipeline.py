@@ -13,7 +13,7 @@ from statistics import median
 from . import archive, notify
 from .canon import canonical_json, value_from_canonical
 from .clock import UTC, iso, parse_iso
-from .diff import crossing, diff_values, label_change, schedule_label
+from .diff import crossing, diff_values, label_change, schedule_label, section
 from .export import PublishError, run_export
 from .extract import ExtractionError, load_rules, run_extraction
 from .fetch import decode_body, follow, is_html
@@ -24,7 +24,7 @@ from .model import (
 from .rawstore import RawStoreError
 from .records import (
     carried_values, change_record, change_statements, incident_record, incident_statement,
-    load_segment, load_value,
+    load_segment, load_value, page_edits, walk_edits,
 )
 from .robots import Robots
 from .textsafe import dumps, safe
@@ -554,16 +554,22 @@ class PageRun:
         new = {k: v for k, v in first.values.items() if k not in first.masked}
         self.eval_time = first.at
         stamp = iso(first.at)
+        # SPEC 10.3: after an early tidy the old line is still in force until its boundary,
+        # so a later edit is labelled against that timeline, not the tidied page.
+        held = carried_values(self.deps.db, self.page.id, base.values, self.deps.resolve)
         snapshot_id = self._snapshot(first, "change")
-        for key, before, after in diff_values(old, new):
+        differences = diff_values(old, new)
+        added = {section(key) for key, before, _ in differences if before is None}
+        for key, before, after in differences:
             identity = change_id(
                 self.page.id, key,
                 before and leaf_hash(key, canonical_json(before)),
                 after and leaf_hash(key, canonical_json(after)),
                 "page_edit", stamp)
+            label = label_change(held[key].value if key in held else before, after,
+                                 first.at, self.deps.resolve, alone=section(key) not in added)
             self._change(Change(
-                identity, self.page.id, self.page.vendor, key,
-                label_change(before, after, first.at, self.deps.resolve), "page_edit",
+                identity, self.page.id, self.page.vendor, key, label, "page_edit",
                 stamp, stamp, before, after, base.snapshot_id, snapshot_id,
                 base.raw_sha256, first.raw_sha256))
             self.archive_ids.append(identity)
@@ -580,10 +586,12 @@ class PageRun:
         last = parse_iso(last)
         stamp = iso(until)
         carried = carried_values(self.deps.db, self.page.id, base.values, self.deps.resolve)
-        for key, value in sorted(base.values.items()):
+        # Keys removed by an early end (SPEC 10.2 rule 3a) are not in the baseline, but their
+        # last line stays in force until its boundary.
+        for key in sorted(base.values.keys() | carried.keys()):
             if key in base.masked:
                 continue
-            held = carried.get(key)
+            value, held = base.values.get(key), carried.get(key)
             # After an early tidy the dropped segments stay in force until their boundary;
             # the record's before side is the snapshot that stated them.
             found = crossing(held.value if held else value, last, until, self.deps.resolve)
@@ -596,9 +604,11 @@ class PageRun:
             effective = iso(instant)
             self._change(Change(
                 change_id(self.page.id, key, leaf_hash(key, canonical_json(before)),
-                          leaf_hash(key, canonical_json(value)), "schedule", effective),
+                          value and leaf_hash(key, canonical_json(value)), "schedule",
+                          effective),
                 self.page.id, self.page.vendor, key,
-                schedule_label(value, before_segment, after_segment), "schedule", stamp,
+                schedule_label(value or before, before_segment, after_segment), "schedule",
+                stamp,
                 effective, before, value, before_id, base.snapshot_id,
                 before_raw, base.raw_sha256,
                 before_segment=before_segment, after_segment=after_segment))
@@ -803,10 +813,14 @@ def verify(deps, page_id=None):
         except Exception as exc:
             problems.append(f"{name}: {type(exc).__name__}: {exc}")
 
+    in_force = {}   # change_id -> the timeline in force when a page edit was labelled
+    for page in db.query(f"SELECT DISTINCT page_id FROM changes{where}", args):
+        in_force.update(walk_edits(page_edits(db, page["page_id"]), deps.resolve)[1])
     for row in db.query(f"SELECT * FROM changes{where} ORDER BY detected_at, change_id", args):
         name = f"change {row['change_id']}"
         try:
-            problems += [f"{name}: {what}" for what in _verify_change(deps, row, snapshots)]
+            problems += [f"{name}: {what}"
+                         for what in _verify_change(deps, row, snapshots, in_force)]
         except Exception as exc:
             problems.append(f"{name}: {type(exc).__name__}: {exc}")
     return problems, notes
@@ -860,7 +874,7 @@ def _verify_snapshot(deps, page, row, name, problems, notes, snapshots):
             problems.append(f"{name}: re-extraction differs for {key}")
 
 
-def _verify_change(deps, row, snapshots):
+def _verify_change(deps, row, snapshots, in_force):
     wrong = []
     key = row["key"]
     sides = {}
@@ -884,10 +898,18 @@ def _verify_change(deps, row, snapshots):
     if expected != row["change_id"]:
         wrong.append("change_id does not match its contents")
     if row["cause"] == "schedule":
-        label = schedule_label(after, load_segment(row["before_segment_json"]),
+        label = schedule_label(after or before, load_segment(row["before_segment_json"]),
                                load_segment(row["after_segment_json"]))
     else:
-        label = label_change(before, after, parse_iso(row["detected_at"]), deps.resolve)
+        # The same inputs as at detection: the timeline in force (SPEC 10.3), and whether
+        # the edit added a value in this key's section.
+        added = {section(other["key"]) for other in deps.db.query(
+            "SELECT key FROM changes WHERE page_id = ? AND cause = 'page_edit' "
+            "AND after_snapshot_id = ? AND before_json IS NULL",
+            (row["page_id"], row["after_snapshot_id"]))}
+        label = label_change(in_force.get(row["change_id"], before), after,
+                             parse_iso(row["detected_at"]), deps.resolve,
+                             alone=section(key) not in added)
     if label != row["label"]:
         wrong.append("label does not match its values")
     return wrong

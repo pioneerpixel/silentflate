@@ -3,7 +3,8 @@
 Status: v1.1, 2026-12-20. Scope: the core pipeline. The two real extractors come in a later stage. v1.1 adds, after the
 second review: extractor updates re-derive the baseline (§6.2), `close_timeline` (§6.3), a delivery pass that stops on
 the first failure (§12.1), and deadlines kept after a vendor tidies (§12.3). After the third review, a version bump
-can accept renamed keys despite the mass-removal guard (§6.2 step 3).
+can accept renamed keys despite the mass-removal guard (§6.2 step 3). After the ninth review, labels compare against
+the timeline in force, and rule 3a also covers early ends and tidies that change later dates (§10.2).
 
 silentflate watches a small set of vendor pages and detects changes in specific values: prices, limits and dates. For each
 change it keeps a verifiable before/after record and sends a notification. It also exports static JSON files for a static
@@ -402,8 +403,8 @@ Labels are deterministic. One label is chosen per change, by the first rule that
 | # | condition | label |
 |---|---|---|
 | 1 | key absent in baseline | `VALUE_ADDED` |
-| 2 | key absent in candidate | `VALUE_REMOVED` |
-| 3a | early tidy: the effective value changed, but only because the line that ends before the baseline's next boundary was removed; from that boundary on the candidate gives the value the baseline scheduled, and before it gives that value or none; same kind, unit, currency and tz | `SCHEDULE_TIDIED` |
+| 2 | key absent in candidate, and not an early end (rule 3a) | `VALUE_REMOVED` |
+| 3a | early tidy: the effective value changed, but only because the line that ends before the baseline's next boundary was removed; from that boundary the candidate gives the value the baseline scheduled, and before it gives that value or none; same kind, unit, currency and tz. Also an early end: the key is absent from the candidate, the baseline value is in effect and ends at its next boundary (nothing is scheduled from it), and the edit adds no value in the key's section (§4.1) | `SCHEDULE_TIDIED`; if the edit also changed what comes after the boundary, rules 6–8 on the timeline it leaves in force |
 | 3 | effective value changed, kind `price`, both parse as Decimal, same unit and currency | `PRICE_INCREASE` / `PRICE_DECREASE` |
 | 4 | effective value changed, kind `limit`, numeric, same unit | `LIMIT_CHANGE` |
 | 5 | effective value, kind, unit or currency changed (any other case) | `VALUE_CHANGED` |
@@ -420,6 +421,19 @@ December 31 / $1.50 from January 1" becoming "$1.50", or "$1.50 starting January
 stated wins over the page as it now reads, so this is not a price change at detection. A candidate that gives any
 other value now, or another value from the boundary on, is a page edit labelled by rules 3–5 as before.
 
+Three refinements (decided 2026-12-21, after the ninth review):
+- "Baseline" in this table means the timeline in force (§10.3), not only the page as it last read. After an early tidy,
+  a later edit is measured from the old line. A revert to the original page changes nothing in force (rule 9,
+  `SCHEDULE_TIDIED`, no price alert). An edit to another price is a price change from the value in force (0.75 to
+  1.00 is `PRICE_INCREASE`, though the tidied page said 1.50).
+- A tidy that also announces, changes or withdraws something after the boundary still keeps the old line in force,
+  but takes the rule 6–8 label of the timeline it leaves (for example `SCHEDULE_ANNOUNCED`), so that the later change
+  alerts.
+- An early end is the same idea for a value whose line simply ends: a notice removed before the date it ends on stays
+  in force until that date, which then fires as a schedule change. A value added in the same section may be the
+  same notice reworded or extended (notice keys come from their wording), so the removal then stays
+  `VALUE_REMOVED`.
+
 ### 10.3 Schedule events (cause `schedule`)
 
 At every run, including 304s and watch runs, the pipeline compares each baseline value's effective value at
@@ -431,12 +445,13 @@ This is how the Gemini 3.8 Flash increase on 2027-01-01 alerts at 00:00 UTC even
 later page edit that removes the old line is then a `SCHEDULE_TIDIED` change.
 
 After an early tidy (rule 3a) the baseline no longer shows the boundary, so the value is evaluated on the timeline the
-tidy left in force: the before timeline's segments up to the eve of the boundary, then the candidate's from the
-boundary on. It applies while the value still equals what the latest early-tidy page edit of that key left; a second
-early tidy of the same value keeps what the first carried. The schedule Change at the boundary is then the same one an
-untouched page would give (same label and `effective_at`, the two segments named). Its before side is the value and
-snapshot that stated the old line, and its after side is the current baseline. Nothing is stored for this: it is
-derived from the page-edit records each run.
+tidy left in force: the before timeline's segments up to the eve of the boundary, then the candidate's from the boundary
+on (none after an early end). It applies while the value still equals what the latest early-tidy page edit of that key
+left, or, after an early end, while the key is still absent; a second early tidy of the same value keeps what the first
+carried. The schedule Change at the boundary is then the same one an untouched page would give (same label and
+`effective_at`, the two segments named). Its before side is the value and snapshot that stated the old line, and its
+after side is the current baseline (with no value after an early end). Nothing is stored for this: it is derived from
+the page-edit records each run.
 
 ## 11. Per-page pipeline
 

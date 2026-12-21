@@ -2,6 +2,7 @@
 
 import re
 
+from extractors.common import notices
 from silentflate.helpers import astro_props, markdown_sections, pre_blocks, slug, tables
 from silentflate.model import RawValue, Segment
 
@@ -27,6 +28,8 @@ def extract(body):
             if stamp:
                 values.append(RawValue(f"{section_key}/last-updated", "text",
                                        label="Last updated", timeline=[Segment(stamp[1])]))
+        # Dated notices, read like the real rule files read theirs (keys from the wording).
+        values += notices(re.findall(r"^NOTICE: .+$", block, re.MULTILINE))
     for props in astro_props(body, r"PlanTable"):
         for row in props["rows"]:
             values.append(RawValue(f"plans/{slug(row['name'])}", "price", "per_month", "USD",

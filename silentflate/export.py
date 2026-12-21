@@ -114,7 +114,7 @@ def record_items(page, records, archive_urls, now, resolve=zone, found=None, tie
     evidence)], oldest first."""
     items = {}
     for change, evidence in records:
-        value = change.after
+        value = change.after or change.before   # none after an early end (SPEC 10.2 rule 3a)
         day = local_date(value.tz, parse_iso(change.effective_at), resolve)
         if day < _oldest(value, now, resolve)[1]:
             continue

@@ -65,8 +65,19 @@ class DiffTest(unittest.TestCase):
         # Rule 3a: before 2027-01-01 the expiring line goes and the promised value stays.
         stepped = v(("2", "2027-01-01", "2027-05-31"), ("3", "2027-06-01"))
         for after in (v("2"), v(("2", "2027-01-01")), stepped):
-            self.assertEqual(label(NOW_AND_NEXT, after), "SCHEDULE_TIDIED")
             self.assertEqual(pulled_forward(NOW_AND_NEXT, after, NOW), "2027-01-01")
+        for after in (v("2"), v(("2", "2027-01-01"))):
+            self.assertEqual(label(NOW_AND_NEXT, after), "SCHEDULE_TIDIED")
+        # The same edit also changed what comes after the boundary: still a tidy (the old
+        # line stays in force), but labelled by rules 6-8 so that the change alerts.
+        self.assertEqual(label(NOW_AND_NEXT, stepped), "SCHEDULE_ANNOUNCED")
+        three = v(("1", None, "2026-12-31"), ("2", "2027-01-01", "2027-05-31"),
+                  ("3", "2027-06-01"))
+        self.assertEqual(label(three, v(("2", None, "2027-05-31"), ("4", "2027-06-01"))),
+                         "SCHEDULE_CHANGED")
+        self.assertEqual(label(three, v(("2", None, "2027-05-31"))), "SCHEDULE_WITHDRAWN")
+        # A tidy that also skips a phase is a price change now, not a tidy.
+        self.assertEqual(label(three, v("3")), "PRICE_INCREASE")
         self.assertEqual(carry(NOW_AND_NEXT, v("2"), "2027-01-01").timeline,
                          NOW_AND_NEXT.timeline)
         self.assertEqual(carry(NOW_AND_NEXT, stepped, "2027-01-01").timeline,
@@ -87,6 +98,29 @@ class DiffTest(unittest.TestCase):
         later = datetime(2027, 1, 2, tzinfo=timezone.utc)
         self.assertIsNone(pulled_forward(NOW_AND_NEXT, v("2"), later))
         self.assertIsNone(pulled_forward(NOW_AND_NEXT, NOW_AND_NEXT, NOW))
+
+    def test_early_end(self):
+        """SPEC 10.2 rule 3a: a value removed before its own end date, with nothing added
+        in its section, is an early end; anything else stays VALUE_REMOVED."""
+        notice = v(("Ends soon", None, "2026-12-31"), kind="text", unit=None, currency=None)
+        self.assertEqual(label_change(notice, None, NOW, alone=True), "SCHEDULE_TIDIED")
+        self.assertEqual(pulled_forward(notice, None, NOW), "2027-01-01")
+        self.assertEqual(carry(notice, None, "2027-01-01").timeline, notice.timeline)
+        # Something added in the same section: maybe the same notice reworded or extended.
+        self.assertEqual(label_change(notice, None, NOW), "VALUE_REMOVED")
+        # The value had more to come: removing it also withdraws that.
+        later = v(("a", None, "2026-12-31"), ("b", "2027-03-01"), kind="text", unit=None,
+                  currency=None)
+        self.assertEqual(label_change(later, None, NOW, alone=True), "SCHEDULE_WITHDRAWN")
+        # No end date, a scheduled next value, or the end already passed: removed.
+        for gone in (v("1"), NOW_AND_NEXT):
+            self.assertEqual(label_change(gone, None, NOW, alone=True), "VALUE_REMOVED")
+        after_end = datetime(2027, 1, 2, tzinfo=timezone.utc)
+        self.assertEqual(label_change(notice, None, after_end, alone=True), "VALUE_REMOVED")
+        # An end date moved earlier on the eve is a change, not a tidy.
+        eve = datetime(2026, 12, 31, tzinfo=timezone.utc)
+        earlier = v(("Ends soon", None, "2026-12-20"), kind="text", unit=None, currency=None)
+        self.assertEqual(label_change(notice, earlier, eve), "VALUE_CHANGED")
 
     def test_schedule_crossing(self):
         h = Harness(self)

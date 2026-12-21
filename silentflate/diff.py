@@ -6,8 +6,8 @@ from decimal import Decimal, InvalidOperation
 
 from .canon import canonical_json
 from .model import (
-    boundary_dates, boundary_instant, effective_segment, effective_value, local_date,
-    order_segments, zone,
+    ModelError, boundary_dates, boundary_instant, effective_segment, effective_value,
+    local_date, order_segments, zone,
 )
 
 SECOND = timedelta(seconds=1)
@@ -46,12 +46,17 @@ def pulled_forward(before, after, at, resolve=zone):
     3a), else None. That is: the value in effect at `at` changed, the next value that
     `before` schedules is in effect in `after` from that boundary on, and before the
     boundary `after` gives either that value or none (the expiring line was removed, with
-    or without the date of the next one)."""
-    if before is None or after is None or (before.kind, before.unit, before.currency,
-                                           before.tz) != (after.kind, after.unit,
-                                                          after.currency, after.tz):
+    or without the date of the next one).
+
+    `after` None is an early end: the value was removed, and `before` schedules nothing
+    from its next boundary on (a notice that ends). Whether a removal may count as a tidy
+    at all is up to the caller (see `label_change`)."""
+    if before is None:
         return None
-    now_after = effective_value(after, at, resolve)
+    if after is not None and (before.kind, before.unit, before.currency, before.tz) != \
+            (after.kind, after.unit, after.currency, after.tz):
+        return None
+    now_after = effective_value(after, at, resolve) if after is not None else None
     if effective_value(before, at, resolve) == now_after:
         return None
     for day in boundary_dates(before):
@@ -61,6 +66,8 @@ def pulled_forward(before, after, at, resolve=zone):
         promised = effective_value(before, instant, resolve)
         if promised == effective_value(before, instant - SECOND, resolve):
             continue
+        if after is None:
+            return day if promised is None else None
         if promised is not None and now_after in (promised, None) \
                 and effective_value(after, instant, resolve) == promised:
             return day
@@ -70,23 +77,52 @@ def pulled_forward(before, after, at, resolve=zone):
 
 def carry(before, after, day):
     """`after` with the segments of `before` that apply before `day` put back, cut at the
-    eve of `day`: the timeline an early tidy leaves in force (SPEC 10.3)."""
+    eve of `day`: the timeline an early tidy leaves in force (SPEC 10.3). With `after`
+    None (an early end), only those segments of `before`."""
     eve = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
     kept = [replace(s, until=eve if s.until is None or s.until > eve else s.until)
             for s in before.timeline if s.from_ is None or s.from_ <= eve]
     rest = [replace(s, from_=day if s.from_ is None or s.from_ < day else s.from_)
-            for s in after.timeline if s.until is None or s.until >= day]
-    return replace(after, timeline=order_segments(kept + rest))
+            for s in (after.timeline if after is not None else ())
+            if s.until is None or s.until >= day]
+    return replace(after if after is not None else before,
+                   timeline=order_segments(kept + rest))
 
 
-def label_change(before, after, at, resolve=zone):
-    """Exactly one label, by the first matching rule of SPEC section 10.2."""
+def section(key):
+    """The key without its last segment (SPEC 4.1)."""
+    return key.rpartition("/")[0]
+
+
+def _tidy_label(before, after, at, resolve):
+    """The label of an early tidy (SPEC 10.2 rule 3a), or None if `after` is none. Plain
+    SCHEDULE_TIDIED when the timeline left in force is `before`'s own; when the edit
+    also changed what comes after the boundary, rules 6-8 on that timeline, so that a
+    schedule change made in the same edit still alerts."""
+    day = pulled_forward(before, after, at, resolve)
+    if not day:
+        return None
+    try:
+        held = carry(before, after, day)
+    except ModelError:
+        return None
+    if held.timeline == before.timeline:
+        return "SCHEDULE_TIDIED"
+    return label_change(before, held, at, resolve)
+
+
+def label_change(before, after, at, resolve=zone, alone=False):
+    """Exactly one label, by the first matching rule of SPEC section 10.2. `before` is the
+    timeline in force (SPEC 10.3), not only the page as it last read. `alone`: the edit
+    adds no value in the same section as this key, so that a removal can be an early end
+    rather than a reworded or renamed value."""
     if before is None:
         return "VALUE_ADDED"
     if after is None:
-        return "VALUE_REMOVED"
-    if pulled_forward(before, after, at, resolve):
-        return "SCHEDULE_TIDIED"
+        return (alone and _tidy_label(before, None, at, resolve)) or "VALUE_REMOVED"
+    tidied = _tidy_label(before, after, at, resolve)
+    if tidied:
+        return tidied
     old = effective_value(before, at, resolve)
     new = effective_value(after, at, resolve)
     if old != new or (before.kind, before.unit, before.currency) != \
