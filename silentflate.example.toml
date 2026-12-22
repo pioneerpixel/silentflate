@@ -45,11 +45,12 @@ state = "awaiting permission"
 # url = "https://workspaceupdates.googleblog.com/feeds/posts/default?redirect=false"
 # extractor = "extractors.workspace_updates"
 #
-# [[feed]]
-# id = "exchange-blog"
-# vendor = "microsoft"
-# url = "https://techcommunity.microsoft.com/category/exchange/blog/exchange"
-# extractor = "extractors.exchange_blog"
+[[feed]]
+id = "exchange-blog"
+vendor = "microsoft"
+url = "https://techcommunity.microsoft.com/category/exchange/blog/exchange"
+extractor = "extractors.exchange_blog"
+state = "paused"                   # the terms do not clearly allow it
 
 [webhook]
 url = ""                          # empty = messages are HELD

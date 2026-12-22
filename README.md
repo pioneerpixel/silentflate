@@ -14,9 +14,9 @@ If you found `silentflate` in your server logs, this is what it does. It identif
 
 **What it fetches**
 - Google's Gemini API pricing page: https://aistudio.google.com/docs/pricing
-- On trial: the Google Workspace Updates blog (its feed and posts) and the Microsoft Exchange Team blog (its list and posts).
+- On trial: the Google Workspace Updates blog (its feed and posts).
 
-OpenAI's pricing page is paused, and the pricing pages of Anthropic and xAI (and xAI's release notes) are not fetched, until
+OpenAI's pricing page and Microsoft's Exchange Team blog are paused, and the pricing pages of Anthropic and xAI (and xAI's release notes) are not fetched, until
 each vendor gives permission or its terms clearly allow automated access.
 
 **How often**
@@ -51,8 +51,8 @@ each post is then watched like a page (SPEC section 7.5). To try a new source ne
 setup, give it its own config file with another `data_dir` and `export_dir`, and use
 `--config <file> run --no-publish`.
 
-Only sources whose `state` is `active` are read. In the example config that is Google's pricing page; OpenAI is paused
-and the others are awaiting permission (SPEC section 14).
+Only sources whose `state` is `active` are read. In the example config that is Google's pricing page; OpenAI and the Exchange
+blog are paused and the others are awaiting permission (SPEC section 14).
 
 ## Run
 

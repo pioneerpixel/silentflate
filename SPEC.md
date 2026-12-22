@@ -43,7 +43,7 @@ Two blogs follow, as feeds (§7.5):
 At most six sources are watched. The last two are the pricing page of Anthropic, and of xAI the pricing page and the
 release notes (dated model retirements), which count as one source. They have no rule file yet.
 
-Each source has a state (§14), and only an active one is read. Since 2026-12-22 `openai-pricing` is paused and the last
+Each source has a state (§14), and only an active one is read. Since 2026-12-22 `openai-pricing` and `exchange-blog` are paused and the last
 two sources are awaiting permission, each until its vendor agrees in writing or terms are found that clearly allow
 automated access.
 
