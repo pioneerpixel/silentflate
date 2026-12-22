@@ -10,6 +10,10 @@ from .clock import parse_iso
 from .model import valid_key
 
 
+# Whether a source is read (SPEC 14). Only an active one is ever requested.
+ACTIVE, PAUSED, AWAITING = STATES = ("active", "paused", "awaiting permission")
+
+
 class ConfigError(Exception):
     pass
 
@@ -20,6 +24,7 @@ class Page:
     vendor: str
     url: str
     extractor: str
+    state: str = ACTIVE
 
 
 @dataclass(frozen=True)
@@ -89,8 +94,13 @@ def _pages(items, name):
         raise ConfigError(f"{name} must be written as [[{name}]]")
     pages = []
     for item in items:
-        _table(item, name, ("id", "vendor", "url", "extractor"))
-        page = Page(*(_string(item, k, name) for k in ("id", "vendor", "url", "extractor")))
+        _table(item, name, ("id", "vendor", "url", "extractor", "state"))
+        state = _string(item, "state", name, ACTIVE)
+        if state not in STATES:
+            raise ConfigError(f"{name}.state must be one of: {', '.join(STATES)}")
+        # A source that was never read may have no rule file yet.
+        extractor = _string(item, "extractor", name, "" if state == AWAITING else None)
+        page = Page(*(_string(item, k, name) for k in ("id", "vendor", "url")), extractor, state)
         if not valid_key(page.id) or "/" in page.id:
             raise ConfigError(f"{name}.id must match [a-z0-9][a-z0-9._-]*")
         if not page.vendor:
@@ -98,7 +108,7 @@ def _pages(items, name):
         parts = urlsplit(page.url)
         if parts.scheme != "https" or not parts.hostname or parts.username:
             raise ConfigError(f"{name} {page.id}: url must be a plain https URL")
-        if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", page.extractor):
+        if "extractor" in item and not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", extractor):
             raise ConfigError(f"{name} {page.id}: extractor must be a module name")
         pages.append(page)
     return tuple(pages)
@@ -112,8 +122,11 @@ def _sources(data):
     ids = [p.id for p in pages + feeds]
     if len(set(ids)) != len(ids):
         raise ConfigError("duplicate page.id")
-    if any(other.startswith(feed.id + ".") for feed in feeds for other in ids):
-        raise ConfigError("an id must not begin with the id of a feed and a dot")
+    # A post's id is "<feed id>.<post>", and a paused source is matched the same way (SPEC 14).
+    if any("." in feed.id for feed in feeds):
+        raise ConfigError("the id of a feed must not contain a dot")
+    if any(other.startswith(source.id + ".") for source in pages + feeds for other in ids):
+        raise ConfigError("an id must not begin with another id and a dot")
     return pages, feeds
 
 

@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from .canon import canonical_json
 from .model import (
     ModelError, boundary_dates, boundary_instant, effective_segment, effective_value,
-    local_date, order_segments, zone,
+    local_date, order_segments, segment_on, zone,
 )
 
 SECOND = timedelta(seconds=1)
@@ -43,11 +43,11 @@ def _value_label(before, after, old, new):
 
 def pulled_forward(before, after, at, resolve=zone):
     """The boundary date if `after` is an early tidy of `before` at `at` (SPEC 10.2 rule
-    3a), else None. That is: the value in effect at `at` changed, the next value that
-    `before` schedules is in effect in `after` from that boundary on, and before the
-    boundary `after` gives either that value or none (the expiring line was removed, with
-    or without the date of the next one). A value that `after` itself dates, today or
-    earlier, has begun: the vendor brought it forward, which is a change.
+    3a), else None. That is: the value in effect at `at` changed, only because the expiring
+    line was removed, and the next value that `before` schedules is what `after` leaves:
+    without a date, so the stated boundary stands, or with one that is still ahead, which
+    is then the boundary, whether it moved or not. A value that `after` dates today or
+    earlier has begun: the vendor brought it forward, which is a change.
 
     `after` None is an early end: the value was removed, and `before` schedules nothing
     from its next boundary on (a notice that ends). Whether a removal may count as a tidy
@@ -72,20 +72,35 @@ def pulled_forward(before, after, at, resolve=zone):
             continue
         if after is None:
             return day if promised is None else None
-        if promised is not None and now_after in (promised, None) \
-                and effective_value(after, instant, resolve) == promised:
-            return day
-        return None
+        if promised is None:
+            return None
+        if now_after is None:
+            day = next((d for d in boundary_dates(after)
+                        if boundary_instant(d, after.tz, resolve) > at), None)
+            instant = day and boundary_instant(day, after.tz, resolve)
+        elif now_after != promised:
+            return None
+        return day if day and effective_value(after, instant, resolve) == promised else None
     return None
 
 
-def carry(before, after, day):
-    """`after` with the segments of `before` that apply before `day` put back, cut at the
-    eve of `day`: the timeline an early tidy leaves in force (SPEC 10.3). With `after`
-    None (an early end), only those segments of `before`."""
+def carry(before, after, day, at, resolve=zone):
+    """`after` with the segments of `before` up to the one in effect at `at` put back, that
+    one until the eve of `day`: the timeline an early tidy leaves in force (SPEC 10.3).
+    With `after` None (an early end), only those segments of `before`."""
     eve = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
-    kept = [replace(s, until=eve if s.until is None or s.until > eve else s.until)
-            for s in before.timeline if s.from_ is None or s.from_ <= eve]
+    today = local_date(before.tz, at, resolve)
+    now = segment_on(before, today)
+    kept = [s for s in before.timeline if s.from_ is None or s.from_ <= today]
+    if now:
+        # The same value can go on in further segments, but only ones that follow on directly:
+        # a later one with other values in between must not bring them along as a gap.
+        for s in before.timeline[len(kept):]:
+            if s.value != now.value or s.from_ > eve or not kept[-1].until or \
+                    date.fromisoformat(kept[-1].until) + timedelta(days=1) != date.fromisoformat(s.from_):
+                break
+            kept.append(s)
+        kept[-1] = replace(kept[-1], until=eve)
     rest = [replace(s, from_=day if s.from_ is None or s.from_ < day else s.from_)
             for s in (after.timeline if after is not None else ())
             if s.until is None or s.until >= day]
@@ -107,7 +122,7 @@ def _tidy_label(before, after, at, resolve):
     if not day:
         return None
     try:
-        held = carry(before, after, day)
+        held = carry(before, after, day, at, resolve)
     except ModelError:
         return None
     if held.timeline == before.timeline:
@@ -166,28 +181,20 @@ def diff_values(old, new):
     return changed
 
 
-def crossing(value, last, now, resolve=zone):
-    """(boundary instant, segment before, segment after) if the effective value
-    at `now` differs from the one at `last`, else None."""
-    current = effective_value(value, now, resolve)
-    if effective_value(value, last, resolve) == current:
-        return None
-    best = None
+def crossings(value, last, now, resolve=zone):
+    """[(boundary instant, segment before, segment after)] for each boundary after `last`
+    and up to `now` at which the effective value changes, oldest first. More than one when
+    several dates passed without an evaluation (a paused source, a machine that was off)."""
+    found = []
     for day in boundary_dates(value):
         instant = boundary_instant(day, value.tz, resolve)
         if not last < instant <= now:
             continue
-        earlier = effective_value(value, instant - timedelta(seconds=1), resolve)
-        later = effective_value(value, instant, resolve)
-        if earlier != later and later == current:
-            best = instant
-    if best is None:
-        return None
-    return (
-        best,
-        effective_segment(value, last, resolve),
-        effective_segment(value, now, resolve),
-    )
+        eve = instant - SECOND
+        if effective_value(value, eve, resolve) != effective_value(value, instant, resolve):
+            found.append((instant, effective_segment(value, eve, resolve),
+                          effective_segment(value, instant, resolve)))
+    return found
 
 
 def schedule_label(value, before_segment, after_segment):

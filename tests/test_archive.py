@@ -306,6 +306,26 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(self.links(), {"alpha-flash/input": link(max(a.held))})
         self.verified()
 
+    def test_moved_date_cites_a_capture_that_states_it(self):
+        """The page keeps only the new price, with an earlier date. The increase on that day
+        used to cite the copy with the old date."""
+        h, a = self.h, self.a
+        a.held[a.stamp()] = BASE
+        h.run(page())
+        moved = BASE.replace("$0.75 through December 31, 2026. / $1.50 starting January 1, 2027.",
+                             "$1.50 starting December 22, 2026.")
+        a.replies = [moved]
+        h.run(page(moved), page(moved))
+        first, second = sorted(a.held)
+        self.assertEqual(self.deadlines(), {"alpha-flash/input": link(second)})
+        h.run(page(moved), hours=48)
+        a.replies = [TIDIED]
+        h.run(page(TIDIED), page(TIDIED))
+        self.assertEqual([r["archive_url"] for r in h.rows(
+            "SELECT archive_url FROM changes WHERE cause = 'schedule'")], [link(second)])
+        self.assertEqual(self.deadlines(), {"alpha-flash/input": link(second)})
+        self.verified()
+
     def test_sent_message_is_not_rewritten(self):
         self.start(webhook={"url": "https://hook.test/"})
         h, a = self.h, self.a

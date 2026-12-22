@@ -44,7 +44,7 @@ class DeployTest(unittest.TestCase):
             self.assertTrue(service["ExecStart"].endswith(ending), name)
 
     def test_example_config(self):
-        self.assertEqual(len(config.load(ROOT / "silentflate.example.toml").pages), 2)
+        self.assertEqual(len(config.load(ROOT / "silentflate.example.toml").pages), 5)
 
 
 def _load_dryrun():
@@ -93,6 +93,17 @@ class DryRunTest(unittest.TestCase):
         self.assertIn("differences from the baseline timelines: 0", out)
         self.assertEqual(self.h.count("changes"), 0)          # the real database is untouched
 
+    def test_sources_that_are_not_read_are_left_out(self):
+        waiting = ('state = "paused"\n[[page]]\nid = "other"\nvendor = "example"\n'
+                   'url = "https://other.test/"\nstate = "awaiting permission"\n[archive]')
+        self.toml.write_text((DRY_TOML % PAGE_URL).replace("[archive]", waiting),
+                             encoding="utf-8")
+        code, out = self.dry(*self.instants)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count("exit 0, 0 new change(s)"), 2)
+        self.assertIn("demo: OK (paused, last checked 2026-12-20T13:00:00Z)", out)
+        self.assertIn("verify: 0 problem(s)", out)
+
     def test_wrong_label_is_reported(self):
         real = pipeline.schedule_label
 
@@ -107,12 +118,12 @@ class DryRunTest(unittest.TestCase):
         self.assertIn("differences from the baseline timelines: 1", out)
 
     def test_missing_change_is_reported(self):
-        real = pipeline.crossing
+        real = pipeline.crossings
 
         def dropped(value, last, now, resolve):
-            return None if value.key == "alpha-flash/input" else real(value, last, now, resolve)
+            return [] if value.key == "alpha-flash/input" else real(value, last, now, resolve)
 
-        with mock.patch.object(pipeline, "crossing", dropped):
+        with mock.patch.object(pipeline, "crossings", dropped):
             code, out = self.dry(*self.instants)
         self.assertEqual(code, 1, out)
         self.assertIn("DIFFERENCE demo alpha-flash/input: missing PRICE_INCREASE "

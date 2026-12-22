@@ -2,11 +2,12 @@
 database knows about each post. Fetching them is in feeds.py."""
 
 import re
+from dataclasses import replace
 from datetime import timedelta
 from urllib.parse import urlsplit
 
 from .clock import iso
-from .config import Page
+from .config import ACTIVE, Page
 from .extract import ExtractionError
 from .model import Post
 
@@ -43,7 +44,7 @@ def checked(feed, rules, found):
 
 
 def page_of(feed, post):
-    return Page(f"{feed.id}.{post.id}", feed.vendor, post.url, feed.extractor)
+    return Page(f"{feed.id}.{post.id}", feed.vendor, post.url, feed.extractor, feed.state)
 
 
 def is_news(db, feed, posts):
@@ -73,8 +74,7 @@ def _pages(db, config, where, args=(), order="p.first_seen"):
         "SELECT p.page_id, p.feed_id, g.url FROM posts p JOIN pages g ON g.page_id = p.page_id "
         f"JOIN page_state s ON s.page_id = p.page_id WHERE p.feed_id IN ({marks}) AND {where} "
         f"ORDER BY {order}, p.page_id", (*feeds, *args)) if feeds else []
-    return [Page(row["page_id"], feeds[row["feed_id"]].vendor, row["url"],
-                 feeds[row["feed_id"]].extractor) for row in rows]
+    return [replace(feeds[row["feed_id"]], id=row["page_id"], url=row["url"]) for row in rows]
 
 
 def known(db, config):
@@ -83,7 +83,8 @@ def known(db, config):
 
 
 def active(db, config):
-    return _pages(db, config, _ACTIVE)
+    """Not those of a paused feed (SPEC 14): nothing is read or evaluated there."""
+    return [post for post in _pages(db, config, _ACTIVE) if post.state == ACTIVE]
 
 
 def exported(db, config, since):
@@ -95,9 +96,10 @@ def exported(db, config, since):
 
 def waiting_for_copy(db, config):
     """Posts whose public copy may still have to be looked for, the least tried first."""
-    return _pages(db, config, _ACTIVE[:-1] + " OR EXISTS (SELECT 1 FROM captures c WHERE "
-                  "c.page_id = p.page_id AND c.state = 'WAITING'))", order="(SELECT "
-                  "TOTAL(c.attempts) FROM captures c WHERE c.page_id = p.page_id), p.first_seen")
+    found = _pages(db, config, _ACTIVE[:-1] + " OR EXISTS (SELECT 1 FROM captures c WHERE "
+                   "c.page_id = p.page_id AND c.state = 'WAITING'))", order="(SELECT "
+                   "TOTAL(c.attempts) FROM captures c WHERE c.page_id = p.page_id), p.first_seen")
+    return [post for post in found if post.state == ACTIVE]
 
 
 def due(db, feed, version, now, limit):

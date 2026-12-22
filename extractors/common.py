@@ -7,7 +7,7 @@ from silentflate.model import RawValue, Segment
 
 PRICE_RE = re.compile(r"\$(\d[\d,]*(?:\.\d+)?)")
 # A notice that is kept whatever it says about dates (see notices()).
-PROMOTION_RE = re.compile(r"\bpromotional (?:\S+ )?pricing\b", re.IGNORECASE)
+PROMOTION_RE = re.compile(r"\bpromotion(?:al)?\b|\bdiscounted\b|\bintroductory\b", re.IGNORECASE)
 
 _UNITS = (
     (r"\s*/\s*1,000,000 tokens per hour", "per_1m_tokens_per_hour"),
@@ -48,9 +48,10 @@ def plain(text):
 
 def notices(paragraphs):
     """A value for each paragraph that states a date, or a percentage surcharge.
-    A stated start or end date becomes a timeline bound.
+    A stated start or end date becomes a timeline bound; of several end dates the latest
+    counts ("the offer that ran until December 31 now runs until January 31").
 
-    A paragraph about promotional pricing is kept without a readable date too. When the
+    A paragraph about a promotion is kept without a readable date too. When the
     vendor extends it "through the end of January" or "until further notice", dropping it
     would look like the notice was removed, and its old end date would then be recorded.
 
@@ -65,9 +66,9 @@ def notices(paragraphs):
         if not dated and not surcharge and not PROMOTION_RE.search(text):
             continue
         start = re.search(rf"\b(?:Starting|shut down on) ({DATE})", text)
-        end = re.search(rf"\b(?:ends|through|until) ({DATE})", text)
+        ends = [_iso(m) for m in re.finditer(rf"\b(?:ends|through|until) ({DATE})", text)]
         tz = "America/Los_Angeles" if "Pacific time" in text else None
-        segment = Segment(text, _iso(start), None if start else _iso(end))
+        segment = Segment(text, _iso(start), None if start else max(ends, default=None))
         base = key = "notices/" + slug(text)[:80].rstrip("._-")
         number = 1
         while key in found and found[key].timeline != [segment]:

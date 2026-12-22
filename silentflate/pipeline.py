@@ -13,7 +13,8 @@ from statistics import median
 from . import archive, notify, posts
 from .canon import canonical_json, value_from_canonical
 from .clock import UTC, iso, parse_iso
-from .diff import crossing, diff_values, label_change, schedule_label, section
+from .config import ACTIVE
+from .diff import crossings, diff_values, label_change, schedule_label, section
 from .export import PublishError, run_export
 from .extract import ExtractionError, load_rules, run_extraction
 from .fetch import decode_body, follow, is_html
@@ -622,24 +623,22 @@ class PageRun:
             value, held = base.values.get(key), carried.get(key)
             # After an early tidy the dropped segments stay in force until their boundary;
             # the record's before side is the snapshot that stated them.
-            found = crossing(held.value if held else value, last, until, self.deps.resolve)
-            if not found:
-                continue
-            instant, before_segment, after_segment = found
-            before, before_id, before_raw = (
-                (held.source, held.snapshot_id, held.raw_sha256) if held
-                else (value, base.snapshot_id, base.raw_sha256))
-            effective = iso(instant)
-            self._change(Change(
-                change_id(self.page.id, key, leaf_hash(key, canonical_json(before)),
-                          value and leaf_hash(key, canonical_json(value)), "schedule",
-                          effective),
-                self.page.id, self.page.vendor, key,
-                schedule_label(value or before, before_segment, after_segment), "schedule",
-                stamp,
-                effective, before, value, before_id, base.snapshot_id,
-                before_raw, base.raw_sha256,
-                before_segment=before_segment, after_segment=after_segment))
+            for instant, before_segment, after_segment in crossings(
+                    held.value if held else value, last, until, self.deps.resolve):
+                before, before_id, before_raw = (
+                    (held.source, held.snapshot_id, held.raw_sha256) if held
+                    else (value, base.snapshot_id, base.raw_sha256))
+                effective = iso(instant)
+                self._change(Change(
+                    change_id(self.page.id, key, leaf_hash(key, canonical_json(before)),
+                              value and leaf_hash(key, canonical_json(value)), "schedule",
+                              effective),
+                    self.page.id, self.page.vendor, key,
+                    schedule_label(value or before, before_segment, after_segment), "schedule",
+                    stamp,
+                    effective, before, value, before_id, base.snapshot_id,
+                    before_raw, base.raw_sha256,
+                    before_segment=before_segment, after_segment=after_segment))
 
     # -- commit --
 
@@ -778,12 +777,18 @@ def _step(name, action):
     return False
 
 
+def stopped_ids(config):
+    """The sources that are not read (SPEC 14)."""
+    return [s.id for s in config.pages + config.feeds if s.state != ACTIVE]
+
+
 def send_outbox(deps):
     config = deps.config
     key = None
     if config.webhook_url:
         key = notify.load_secret(config.webhook_secret_file, deps.env)
-    notify.deliver(deps.db, deps.clock, deps.poster, config.webhook_url, key)
+    notify.deliver(deps.db, deps.clock, deps.poster, config.webhook_url, key,
+                   stopped=stopped_ids(config))
 
 
 def _lock_held(deps):
@@ -809,8 +814,12 @@ def run(deps, watch_only=False, page_id=None, publish=True):
         if not locked:
             return _lock_held(deps)
         run_id = start_run(deps, "watch" if watch_only else "full")
-        pages = [p for p in config.pages if page_id in (None, p.id)]
-        lists = [f for f in config.feeds if page_id in (None, f.id)]
+        # SPEC 14: this is the one place that starts work on a source. A paused one is left out
+        # altogether, so nothing is requested, compared, recorded or announced for it.
+        pages, lists = ([s for s in sources if page_id in (None, s.id) and s.state == ACTIVE]
+                        for sources in (config.pages, config.feeds))
+        if page_id and not pages and not lists:
+            log.warning("%s is not active: nothing is fetched", safe(page_id))
         results = []
 
         for page in pages:
@@ -834,7 +843,7 @@ def run(deps, watch_only=False, page_id=None, publish=True):
 
         # alerted_status is set for BROKEN and BLOCKED at once, for DEGRADED after
         # DEGRADED_ALERT_AFTER runs, and cleared when the page is read again (SPEC 11.4).
-        attention = not all(results) or notify.counts(deps.db)["DEAD"] > 0 or any(
+        attention = not all(results) or notify.counts(deps.db, stopped_ids(config))["DEAD"] > 0 or any(
             (page_state(deps.db, p.id) or {}).get("alerted_status")
             for p in pages + lists + (posts.active(deps.db, config) if lists else []))
         code = 1 if attention else 0
@@ -931,7 +940,7 @@ def _verify_snapshot(deps, page, row, name, problems, notes, snapshots):
 
 def _verify_schedule(deps, row, after, edits):
     """SPEC 10.3: rebuild the timeline this record was evaluated on, from the page edits
-    before it, and require the record to be one that crossing() gives on it."""
+    before it, and require the record to be one that crossings() gives on it."""
     # A page edit of the same run has the record's stamp, but the record was evaluated on
     # the baseline before that edit.
     state, _ = walk_edits([e for e in edits if e["detected_at"] < row["detected_at"]],
@@ -948,11 +957,10 @@ def _verify_schedule(deps, row, after, edits):
     detected = parse_iso(row["detected_at"])
     recorded = (parse_iso(row["effective_at"]), load_segment(row["before_segment_json"]),
                 load_segment(row["after_segment_json"]))
-    # When the page was last evaluated is not stored: any moment just before a boundary.
-    starts = [boundary_instant(day, value.tz, deps.resolve) - timedelta(seconds=1)
-              for day in boundary_dates(value)]
-    if recorded not in [crossing(value, start, detected, deps.resolve)
-                        for start in starts if start < detected]:
+    # When the page was last evaluated is not stored: take every boundary there is.
+    days = boundary_dates(value)
+    start = boundary_instant(days[0], value.tz, deps.resolve) - timedelta(seconds=1) if days else detected
+    if recorded not in crossings(value, start, detected, deps.resolve):
         wrong.append("segments or effective_at do not match the timeline in force")
     return wrong
 

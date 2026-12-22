@@ -27,6 +27,18 @@ class Response(io.BytesIO):
         self.code, self.headers = code, headers(**fields)
 
 
+class Trickle(Response):
+    """Sends one byte per read, each a second after the last."""
+
+    def __init__(self, body):
+        super().__init__(body)
+        self.seconds = 0
+
+    def read1(self, size=-1):
+        self.seconds += 1
+        return super().read1(1)
+
+
 class Opener:
     def __init__(self, reply):
         self.reply = reply
@@ -76,6 +88,17 @@ class FetchTest(unittest.TestCase):
             self.assertIsNotNone(result.error)
             self.assertIsNone(result.status)
         self.assertIsNotNone(UrllibFetcher(Opener(None)).get("http://example.test/", {}).error)
+
+    def test_trickling_body_is_given_up(self):
+        """The socket timeout starts again with every byte, so a server that sends one now
+        and then could use up the whole run, and the pages after it were not read."""
+        for size, given_up in ((50, False), (3600, True)):
+            reply = Trickle(b"x" * size)
+            result = UrllibFetcher(Opener(reply), timer=lambda r=reply: r.seconds).get(URL, {})
+            self.assertEqual(result.error is not None, given_up)
+            self.assertLess(reply.seconds, 63)
+        self.assertEqual(result.error, "TimeoutError: body not complete after 60 s")
+        self.assertIsNone(result.status)
 
     def test_urllib_does_not_follow_redirects_itself(self):
         self.assertIsNone(NoRedirect().redirect_request(None, None, 302, "", {}, URL))

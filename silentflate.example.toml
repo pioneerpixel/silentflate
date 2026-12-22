@@ -4,17 +4,39 @@ data_dir = "data"
 export_dir = "export"
 confirm_delay_s = 120
 
+# state = "active" (the default), "paused" or "awaiting permission". Only an active source is
+# ever requested. robots.txt allows all of these pages; those that are not active wait for the
+# vendor's written permission, or for terms that clearly allow automated access.
 [[page]]
 id = "openai-pricing"
 vendor = "openai"
 url = "https://developers.openai.com/api/docs/pricing"
 extractor = "extractors.openai_pricing"
+state = "paused"
 
 [[page]]
 id = "google-pricing"
 vendor = "google"
 url = "https://aistudio.google.com/docs/pricing"
 extractor = "extractors.google_pricing"
+
+[[page]]
+id = "anthropic-pricing"
+vendor = "anthropic"
+url = "https://platform.claude.com/docs/en/about-claude/pricing"
+state = "awaiting permission"      # no rule file yet, so no extractor
+
+[[page]]
+id = "xai-pricing"
+vendor = "xai"
+url = "https://docs.grok.com/developers/pricing"
+state = "awaiting permission"
+
+[[page]]
+id = "xai-release-notes"
+vendor = "xai"
+url = "https://docs.grok.com/developers/release-notes"
+state = "awaiting permission"
 
 # Blogs: a page that lists posts, each of which is watched like a page.
 # [[feed]]

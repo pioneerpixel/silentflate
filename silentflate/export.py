@@ -13,8 +13,9 @@ from . import posts
 from .archive import value_links
 from .canon import value_from_canonical
 from .clock import iso, parse_iso
+from .config import ACTIVE
 from .diff import numeric_direction
-from .model import boundary_dates, local_date, segment_on, zone
+from .model import boundary_dates, effective_value, local_date, segment_on, zone
 from .records import carried_values, change_from_row, change_record, last_read_at
 from .textsafe import dumps
 
@@ -135,18 +136,51 @@ def record_items(page, records, now, resolve=zone, found=None, tiers=None):
     return list(items.values())
 
 
-def merge_items(current, recorded, keys):
-    """By id, the baseline winning. A recorded key that the baseline no longer has is
-    dropped when a baseline item says the same thing under another key: a rule-file
-    edit renamed it."""
+def _standing(current, recorded, in_force):
+    """`recorded` without the boundaries that a later edit undid: a price rolled back, or a
+    date moved after it had passed. Such an item says "in effect" about a value that is
+    not (the change itself stays in changes.json). Per key the steps are followed back from
+    the value in force, through those the page itself states: each must lead to the next."""
+    steps = {}
+    for item in current:
+        if item["status"] == "in_effect":
+            steps.setdefault(item["key"], []).append((item, True))
+    for item in recorded:
+        steps.setdefault(item["key"], []).append((item, False))
+    kept = []
+    for key, items in steps.items():
+        wanted, newer = in_force.get(key), None
+        for item, stated in sorted(items, key=lambda s: s[0]["effective_date"], reverse=True):
+            # Without an old side the next step says only what the older one cannot be.
+            if stated or key not in in_force or item["after"] == wanted or (
+                    wanted is None and newer and item["after"] != newer["after"]):
+                wanted, newer = item["before"], item
+                if not stated:
+                    kept.append(item)
+    return kept
+
+
+def merge_items(current, recorded, in_force):
+    """By id, the baseline winning, except that a page which keeps only "$1.50 starting
+    January 1" once the date has passed no longer states the old value: the record does.
+    `in_force` is {key: its value now} for the keys of the baseline. A record of another
+    key is dropped when a baseline item says the same thing: a rule-file edit renamed it."""
     def said(item):
         return tuple(item[f] for f in (
             "effective_date", "label", "before", "after", "unit", "currency"))
 
+    crossed = {item["id"]: item for item in recorded}
+    current = [
+        {**item, "before": crossed[item["id"]]["before"],
+         "direction": crossed[item["id"]]["direction"]}
+        if item["before"] is None and item["id"] in crossed
+        and crossed[item["id"]]["after"] == item["after"] else item
+        for item in current]
     ids = {item["id"] for item in current}
     told = {said(item) for item in current}
-    return current + [item for item in recorded if item["id"] not in ids
-                      and (item["key"] in keys or said(item) not in told)]
+    recorded = [item for item in recorded if item["id"] not in ids]
+    return current + [item for item in _standing(current, recorded, in_force)
+                      if item["key"] in in_force or said(item) not in told]
 
 
 def render_deadlines(items, as_of, pages=()):
@@ -176,11 +210,12 @@ def _schedule_records(db, page_id):
 def page_status(db, page):
     """Whether the page can be read, or None before its first run. The status is the one
     that was alerted (SPEC 11.4), so a single failed fetch does not change the file, and
-    `last_read_at` is null while the page is read, since it would change on every run."""
+    `last_read_at` is null while the page is read, since it would change on every run. A
+    paused page (SPEC 14) is not read, so it says since when."""
     rows = db.query("SELECT alerted_status FROM page_state WHERE page_id = ?", (page.id,))
     if not rows:
         return None
-    status = rows[0]["alerted_status"] or "OK"
+    status = "PAUSED" if page.state != ACTIVE else rows[0]["alerted_status"] or "OK"
     return {"page_id": page.id, "vendor": page.vendor, "source_url": page.url, "status": status,
             "last_read_at": None if status == "OK" else last_read_at(db, page.id)}
 
@@ -200,6 +235,10 @@ def _all_pages(db, config, now):
     since = (now - timedelta(days=WINDOW_DAYS + 2)).date().isoformat()
     unread = [page for page in posts.active(db, config)
               if page_status(db, page)["status"] != "OK"]
+    # A post of a paused feed that could not be read says when it last was, not the list.
+    unread += [page for page in posts.known(db, config) if page.state != ACTIVE and db.query(
+        "SELECT 1 AS found FROM page_state WHERE page_id = ? AND alerted_status IS NOT NULL",
+        (page.id,))]
     return ([*config.pages, *posts.exported(db, config, since)],
             [*config.pages, *config.feeds, *unread],
             [*config.pages, *posts.known(db, config)])
@@ -247,10 +286,15 @@ def build_files(db, pages, now, resolve=zone, sources=None, tiers=None, listed=N
                 if item["effective_date"] <= held.day else item
                 for item in deadline_items(page, {key: held.value}, evidence, archived, now,
                                            resolve, found, tiers)]
-        items += merge_items(
-            current,
-            record_items(page, _schedule_records(db, page.id), now, resolve, found, tiers),
-            values.keys())
+        recorded = record_items(page, _schedule_records(db, page.id), now, resolve, found, tiers)
+        in_force = {key: effective_value(carried[key].value if key in carried else value,
+                                         now, resolve) for key, value in values.items()}
+        # The cells are read from the baseline's body, so an item that cites another body
+        # goes without them: they would show today's page under an older date.
+        items += [
+            item if item["evidence"]["raw_sha256"] == base[0]["raw_sha256"]
+            else {**item, "source": {**item["source"], "cells": None}}
+            for item in merge_items(current, recorded, in_force)]
     by_id = {page.id: page for page in (pages if known is None else known)}
 
     def record(row):
@@ -268,20 +312,22 @@ def build_files(db, pages, now, resolve=zone, sources=None, tiers=None, listed=N
     }
 
 
-def write_if_changed(export_dir, files):
-    """Rewrite a file only when its bytes differ; returns the changed names."""
+def changed_files(export_dir, files):
+    """The names whose bytes differ from the file on disk."""
+    def same(target, data):
+        return target.exists() and target.read_bytes() == data
+
+    return [name for name, data in sorted(files.items())
+            if not same(Path(export_dir) / name, data)]
+
+
+def write_files(export_dir, files):
     export_dir = Path(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
-    changed = []
-    for name, data in sorted(files.items()):
-        target = export_dir / name
-        if target.exists() and target.read_bytes() == data:
-            continue
+    for name, data in files.items():
         temp = export_dir / (name + ".tmp")
         temp.write_bytes(data)
-        os.replace(temp, target)
-        changed.append(name)
-    return changed
+        os.replace(temp, export_dir / name)
 
 
 # -- git ---------------------------------------------------------------------
@@ -364,11 +410,13 @@ def run_export(db, config, clock, publisher, publish=True, resolve=zone, sources
     """Write the files; publish while a change has not yet reached the site repo."""
     pages, listed, known = _all_pages(db, config, clock.now())
     files = build_files(db, pages, clock.now(), resolve, sources, tiers, listed, known)
-    changed = write_if_changed(config.export_dir, files)
+    changed = changed_files(config.export_dir, files)
     marker = Path(config.data_dir) / "publish.pending"
     if changed:
+        # The marker first: a run killed in between is then published by the next one.
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(iso(clock.now()), encoding="ascii")
+        write_files(config.export_dir, {name: files[name] for name in changed})
     if publish and publisher and marker.exists():
         publisher.publish(files)
         marker.unlink()

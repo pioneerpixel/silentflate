@@ -9,11 +9,12 @@ from urllib.parse import urlsplit
 from . import config as config_module
 from . import archive, notify, pipeline, posts
 from .clock import SystemClock, SystemSleeper, parse_iso
+from .config import ACTIVE
 from .db import Database
 from .export import GitPublisher, PublishError, run_export
 from .fetch import UrllibFetcher
 from .rawstore import FileRawStore
-from .records import dropped_carries, load_value
+from .records import dropped_carries, last_read_at, load_value
 from .robots import Robots
 from .textsafe import SafeFormatter, safe
 
@@ -73,14 +74,21 @@ def _usage(message):
     return EXIT_USAGE
 
 
+def _stopped(deps, source):
+    """For a source that is not read (SPEC 14): its state and when it was last read."""
+    if source.state == ACTIVE:
+        return ""
+    return f" ({source.state}, last checked {last_read_at(deps.db, source.id) or 'never'})"
+
+
 def _status(deps, args):
     now = deps.clock.now()
     for page in deps.config.pages:
         state = pipeline.page_state(deps.db, page.id)
         if not state:
-            print(f"{safe(page.id)}: never run")
+            print(f"{safe(page.id)}: never run{_stopped(deps, page)}")
             continue
-        print(f"{safe(page.id)}: {state['status']}")
+        print(f"{safe(page.id)}: {state['status']}{_stopped(deps, page)}")
         fetch = deps.db.query(
             "SELECT requested_at, status_code, outcome FROM fetches WHERE page_id = ? "
             "ORDER BY fetch_id DESC LIMIT 1", (page.id,))
@@ -122,11 +130,11 @@ def _status(deps, args):
     for feed in deps.config.feeds:
         state = pipeline.page_state(deps.db, feed.id)
         if not state:
-            print(f"{safe(feed.id)}: never run")
+            print(f"{safe(feed.id)}: never run{_stopped(deps, feed)}")
             continue
         found = posts.summary(deps.db, feed)
         print(f"{safe(feed.id)}: {state['status']}; {found['listed']} posts listed, "
-              f"{found['known']} known, {found['unread']} to read")
+              f"{found['known']} known, {found['unread']} to read{_stopped(deps, feed)}")
     for post in posts.active(deps.db, deps.config):
         state = pipeline.page_state(deps.db, post.id)
         if state["status"] != "OK":
@@ -173,14 +181,17 @@ def _replay(deps, args):
             print("another run holds the lock; try again", file=sys.stderr)
             return EXIT_ATTENTION
         run_id = pipeline.start_run(deps, "replay")
-        count = notify.requeue(deps.db, deps.clock, since=args.since, change_id=args.change)
+        stopped = pipeline.stopped_ids(deps.config)
+        count = notify.requeue(deps.db, deps.clock, since=args.since, change_id=args.change,
+                               stopped=stopped)
         try:
             pipeline.send_outbox(deps)
         except (OSError, ValueError) as exc:
             print(f"cannot send: {safe(exc)}", file=sys.stderr)
             pipeline.finish_run(deps, run_id, EXIT_USAGE)
             return EXIT_USAGE
-        unsent = notify.undelivered(deps.db, since=args.since, change_id=args.change)
+        unsent = notify.undelivered(deps.db, since=args.since, change_id=args.change,
+                                    stopped=stopped)
         code = EXIT_ATTENTION if unsent or (args.change and not count) else EXIT_OK
         pipeline.finish_run(deps, run_id, code)
     print(f"replayed {count} message(s), {unsent} not delivered")
@@ -218,6 +229,9 @@ def _robots_check(deps, args):
     parts = urlsplit(args.url)
     if parts.scheme != "https" or not parts.hostname:
         return _usage("robots-check needs an https URL")
+    for source in deps.config.pages + deps.config.feeds:
+        if source.state != ACTIVE and urlsplit(source.url).hostname == parts.hostname:
+            return _usage(f"{source.id} is {source.state}: nothing is asked of {parts.hostname}")
     allowed, group, rule, status = Robots(deps.fetcher, deps.db, deps.clock).explain(args.url)
     print(f"robots.txt status: {status or 'unreachable'}")
     print(f"group: {safe(group) if group else '-'}")

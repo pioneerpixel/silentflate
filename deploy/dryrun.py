@@ -199,10 +199,12 @@ def main(argv=None, resolve=None):
             config, feeds=(), pages=config.pages + tuple(
                 post for post in posts.active(db, config)
                 if pipeline.page_state(db, post.id)["baseline_snapshot_id"]))
+        # A paused source (SPEC 14) is not evaluated, so its dates do not fire here either.
+        pages = [page for page in config.pages if page.state == config_module.ACTIVE]
         try:
             rawstore = FileRawStore(data / "raw")
             bodies = {}
-            for page in config.pages:
+            for page in pages:
                 rows = db.query(
                     "SELECT s.raw_sha256 FROM page_state p JOIN snapshots s "
                     "ON s.snapshot_id = p.baseline_snapshot_id WHERE p.page_id = ?", (page.id,))
@@ -219,7 +221,7 @@ def main(argv=None, resolve=None):
             deps = cli.build_deps(config, overrides)
             seen = {r["change_id"] for r in db.query("SELECT change_id FROM changes")}
             differences = []
-            for page in config.pages:
+            for page in pages:
                 state = pipeline.page_state(db, page.id)
                 if state["last_evaluated_at"]:
                     values = pipeline.load_snapshot(db, state["baseline_snapshot_id"]).values
@@ -234,7 +236,7 @@ def main(argv=None, resolve=None):
             for instant in args.instants:
                 clock.moment = parse_iso(instant)
                 last = {p.id: (pipeline.page_state(db, p.id) or {}).get("last_evaluated_at")
-                        for p in config.pages}
+                        for p in pages}
                 stale = [page_id for page_id, at in last.items()
                          if at and parse_iso(at) >= clock.moment]
                 if stale:
@@ -247,7 +249,7 @@ def main(argv=None, resolve=None):
                     if r["change_id"] not in seen]
                 seen.update(r["change_id"] for r in new)
                 print(f"\n== {instant}: exit {code}, {len(new)} new change(s)")
-                step = check_step(db, config.pages, last, new, deps.resolve)
+                step = check_step(db, pages, last, new, deps.resolve)
                 for difference in step:
                     print(f"  DIFFERENCE {difference}")
                 differences += step

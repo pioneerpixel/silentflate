@@ -2,6 +2,7 @@
 
 import gzip
 import io
+import time
 import urllib.error
 import urllib.request
 from typing import Protocol
@@ -11,7 +12,9 @@ from . import __version__
 from .model import FetchResult
 
 USER_AGENT = f"silentflate/{__version__} (+https://github.com/pioneerpixel/silentflate)"
-TIMEOUT_S = 30
+TIMEOUT_S = 30      # for each wait on the socket
+TOTAL_S = 60        # for a whole request, which a server sending a byte now and then can stretch
+CHUNK = 64 * 1024
 MAX_BODY = 5 * 1024 * 1024
 MAX_REDIRECTS = 5
 REDIRECT_CODES = (301, 302, 303, 307, 308)
@@ -35,10 +38,17 @@ def _https(url):
         return False
 
 
-def _read_body(response, headers):
-    data = response.read(MAX_BODY + 1)
-    if len(data) > MAX_BODY:
-        raise ValueError("body larger than 5 MiB")
+def _read_body(response, headers, expired):
+    """read1() returns after one read of the socket, so the total limit is checked while a
+    slow body comes in; read(n) would wait for all n bytes."""
+    data = bytearray()
+    while chunk := response.read1(CHUNK):
+        data += chunk
+        if len(data) > MAX_BODY:
+            raise ValueError("body larger than 5 MiB")
+        if expired():
+            raise TimeoutError(f"body not complete after {TOTAL_S} s")
+    data = bytes(data)
     if headers.get("content-encoding", "").lower() == "gzip" and data:
         with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
             data = stream.read(MAX_BODY + 1)
@@ -48,12 +58,14 @@ def _read_body(response, headers):
 
 
 class UrllibFetcher:
-    def __init__(self, opener=None):
+    def __init__(self, opener=None, timer=time.monotonic):
         self.opener = opener or urllib.request.build_opener(NoRedirect)
+        self.timer = timer
 
     def get(self, url, headers):
         if not _https(url):
             return FetchResult(url, error="only HTTPS URLs are fetched")
+        started = self.timer()
         try:
             request = urllib.request.Request(
                 url,
@@ -66,7 +78,8 @@ class UrllibFetcher:
             with response:
                 status = response.code
                 received = {k.lower(): v for k, v in response.headers.items()}
-                body = b"" if status == 304 else _read_body(response, received)
+                body = b"" if status == 304 else _read_body(
+                    response, received, lambda: self.timer() - started > TOTAL_S)
         except Exception as exc:   # network, TLS, timeout, protocol and decoding errors
             return FetchResult(url, error=f"{type(exc).__name__}: {exc}")
         return FetchResult(url, status, received, body)

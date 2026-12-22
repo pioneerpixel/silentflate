@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-from silentflate.diff import carry, diff_values, label_change, pulled_forward
+from silentflate.diff import carry, crossings, diff_values, label_change, pulled_forward
 from silentflate.model import Segment, Value
 
 from fakes import Harness, page
@@ -94,21 +94,19 @@ class DiffTest(unittest.TestCase):
         self.assertEqual(pulled_forward(split, v("2"), NOW), "2027-01-01")
         # A tidy that also skips a phase is a price change now, not a tidy.
         self.assertEqual(label(three, v("3")), "PRICE_INCREASE")
-        self.assertEqual(carry(NOW_AND_NEXT, v("2"), "2027-01-01").timeline,
+        self.assertEqual(carry(NOW_AND_NEXT, v("2"), "2027-01-01", NOW).timeline,
                          NOW_AND_NEXT.timeline)
-        self.assertEqual(carry(NOW_AND_NEXT, stepped, "2027-01-01").timeline,
+        self.assertEqual(carry(NOW_AND_NEXT, stepped, "2027-01-01", NOW).timeline,
                          NOW_AND_NEXT.timeline[:1] + stepped.timeline)
         # A kept segment that runs past the boundary is cut at its eve.
-        self.assertEqual(carry(v("1"), v("2"), "2027-01-01").timeline,
+        self.assertEqual(carry(v("1"), v("2"), "2027-01-01", NOW).timeline,
                          NOW_AND_NEXT.timeline)
-        # Not an early tidy: another value, a later start, another unit or zone, or the
-        # boundary has passed.
+        # Not an early tidy: another value, another unit or zone, or the boundary has passed.
         self.assertEqual(label(NOW_AND_NEXT, v("3")), "PRICE_INCREASE")
         # The price in effect now changed too, though the scheduled one is kept.
         self.assertEqual(label(NOW_AND_NEXT, v(("3", None, "2026-12-31"), ("2", "2027-01-01"))),
                          "PRICE_INCREASE")
         self.assertEqual(label(NOW_AND_NEXT, v(("3", "2027-01-01"))), "VALUE_CHANGED")
-        self.assertEqual(label(NOW_AND_NEXT, v(("2", "2027-02-01"))), "VALUE_CHANGED")
         self.assertEqual(label(NOW_AND_NEXT, v("2", unit="w")), "VALUE_CHANGED")
         self.assertIsNone(pulled_forward(NOW_AND_NEXT, v("2", tz="Etc/UTC"), NOW))
         later = datetime(2027, 1, 2, tzinfo=timezone.utc)
@@ -126,13 +124,47 @@ class DiffTest(unittest.TestCase):
         self.assertEqual(label(NOW_AND_NEXT, v(("1", None, "2026-12-20"), ("2", "2026-12-21"))),
                          "SCHEDULE_CHANGED")
 
+    def test_brought_forward_without_the_old_line(self):
+        """The page keeps only the new price, with another date that is still ahead. The old
+        price applies until then. An earlier date used to be passed over, so the increase
+        was recorded late; at a later one the price read as none until then."""
+        for day, eve in (("2026-12-28", "2026-12-27"), ("2027-02-01", "2027-01-31")):
+            moved = v(("2", day))
+            self.assertEqual(pulled_forward(NOW_AND_NEXT, moved, NOW), day)
+            self.assertEqual(label(NOW_AND_NEXT, moved), "SCHEDULE_CHANGED")
+            self.assertEqual(carry(NOW_AND_NEXT, moved, day, NOW).timeline,
+                             v(("1", None, eve), ("2", day)).timeline)
+        # The steps between the old and the new date are gone; past ones stay.
+        steps = v(("0", None, "2026-12-01"), ("1", "2026-12-02", "2026-12-24"),
+                  ("1", "2026-12-25", "2026-12-31"), ("2", "2027-01-01", "2027-01-09"),
+                  ("3", "2027-01-10"))
+        self.assertEqual(
+            carry(steps, v(("2", "2027-02-01")), "2027-02-01", NOW).timeline,
+            v(("0", None, "2026-12-01"), ("1", "2026-12-02", "2026-12-24"),
+              ("1", "2026-12-25", "2027-01-31"), ("2", "2027-02-01")).timeline)
+        # The same price again after other ones is not carried along: it would leave a gap.
+        window = v(("1", None, "2026-12-31"), ("2", "2027-01-01", "2027-01-31"), ("1", "2027-02-01"))
+        moved = v(("2", "2027-02-10", "2027-03-10"), ("1", "2027-03-11"))
+        self.assertEqual(carry(window, moved, "2027-02-10", NOW).timeline, v(
+            ("1", None, "2027-02-09"), ("2", "2027-02-10", "2027-03-10"), ("1", "2027-03-11")).timeline)
+        # Nothing applies yet, and the page drops the date: it still begins on that day.
+        begins = v(("0", None, "2026-12-01"), ("2", "2027-01-01"))
+        self.assertEqual(carry(begins, v("2"), "2027-01-01", NOW).timeline, begins.timeline)
+        # A line that ended before today says nothing about what comes.
+        self.assertEqual(pulled_forward(
+            NOW_AND_NEXT, v(("5", None, "2026-12-10"), ("2", "2027-01-01")), NOW), "2027-01-01")
+        # Another price before the promised one is no early start of it.
+        other = v(("3", "2026-12-28", "2026-12-31"), ("2", "2027-01-01"))
+        self.assertIsNone(pulled_forward(NOW_AND_NEXT, other, NOW))
+        self.assertEqual(label(NOW_AND_NEXT, other), "VALUE_CHANGED")
+
     def test_early_end(self):
         """SPEC 10.2 rule 3a: a value removed before its own end date, with nothing added
         in its section, is an early end; anything else stays VALUE_REMOVED."""
         notice = v(("Ends soon", None, "2026-12-31"), kind="text", unit=None, currency=None)
         self.assertEqual(label_change(notice, None, NOW, alone=True), "SCHEDULE_TIDIED")
         self.assertEqual(pulled_forward(notice, None, NOW), "2027-01-01")
-        self.assertEqual(carry(notice, None, "2027-01-01").timeline, notice.timeline)
+        self.assertEqual(carry(notice, None, "2027-01-01", NOW).timeline, notice.timeline)
         # Something added in the same section: maybe the same notice reworded or extended.
         self.assertEqual(label_change(notice, None, NOW), "VALUE_REMOVED")
         # The value had more to come: removing it also withdraws that.
@@ -180,6 +212,14 @@ class DiffTest(unittest.TestCase):
         latest = h.rows("SELECT cause, label FROM changes ORDER BY detected_at DESC")[0]
         self.assertEqual((latest["cause"], latest["label"]), ("page_edit", "SCHEDULE_TIDIED"))
         self.assertEqual(h.count("changes"), 2)
+
+    def test_every_date_passed_at_once_is_recorded(self):
+        """A price for January only: after a gap that spans both dates it is as before."""
+        window = v(("1", None, "2026-12-31"), ("2", "2027-01-01", "2027-01-31"), ("1", "2027-02-01"))
+        found = crossings(window, datetime(2026, 12, 20, tzinfo=timezone.utc),
+                          datetime(2027, 3, 1, tzinfo=timezone.utc))
+        self.assertEqual([(at.date().isoformat(), old.value, new.value) for at, old, new in found],
+                         [("2027-01-01", "1", "2"), ("2027-02-01", "2", "1")])
 
     def test_crossing_is_not_lost_when_the_page_is_edited_in_the_same_run(self):
         h = Harness(self)

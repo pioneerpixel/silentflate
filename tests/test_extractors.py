@@ -257,6 +257,21 @@ class NoticesTest(unittest.TestCase):
         self.assertEqual(common.notices(["Pricing is per 1M tokens until further notice."]), [])
         self.assertEqual(len(common.notices(["Promotional Ultra pricing ends in spring."])), 1)
 
+    def test_extended_promotion_in_other_words(self):
+        """The notice stays a value when the vendor extends it in other words, and its end is
+        the latest one it states: the first is often the old one."""
+        for text in ("The promotion for Model X for Law continues in the new year.",
+                     "The discounted rates for Model X for Law stay in place for now.",
+                     "Introductory rates for Model X for Law are available until further notice."):
+            (notice,) = common.notices([text])
+            self.assertEqual(notice.timeline, [Segment(text)])
+        for text in ("The promotion that ran through December 31, 2026 is extended through "
+                     "January 31, 2027.",
+                     "Promotional pricing ends January 31, 2027, not as planned through "
+                     "December 31, 2026."):
+            (notice,) = common.notices([text])
+            self.assertEqual(notice.timeline, [Segment(text, None, "2027-01-31")])
+
 
 class OpenAITest(unittest.TestCase):
     def test_islands_and_tables(self):

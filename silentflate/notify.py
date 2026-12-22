@@ -96,18 +96,20 @@ def enqueue_statement(msg_id, event_type, data, now, has_url):
     )
 
 
-def deliver(db, clock, poster, url, key, rng=random.random):
-    """One delivery pass. Without a URL every message is HELD and left alone."""
+def deliver(db, clock, poster, url, key, rng=random.random, stopped=()):
+    """One delivery pass. Without a URL every message is HELD and left alone, and so is one
+    about a source in `stopped` (ids, SPEC 14) or a post of it, whatever its state."""
     now = clock.now()
     cutoff = iso(now - MAX_AGE)
     if not url:
         db.batch([("UPDATE outbox SET state = 'HELD' WHERE state = 'PENDING'", ())])
         return
+    others = _others(stopped)
     db.batch([("UPDATE outbox SET state = 'PENDING', next_attempt_at = ? "
-               "WHERE state = 'HELD' AND queued_at > ?", (iso(now), cutoff))])
+               "WHERE state = 'HELD' AND queued_at > ?" + others, (iso(now), cutoff, *stopped))])
     due = db.query(
         "SELECT msg_id, payload, attempts, queued_at FROM outbox WHERE state = 'PENDING' "
-        "AND next_attempt_at <= ? ORDER BY created_at, msg_id", (iso(now),))
+        f"AND next_attempt_at <= ?{others} ORDER BY created_at, msg_id", (iso(now), *stopped))
     for index, row in enumerate(due):
         body = row["payload"].encode("utf-8")
         stamp = int(clock.now().timestamp())
@@ -148,6 +150,13 @@ def deliver(db, clock, poster, url, key, rng=random.random):
             break
 
 
+def _others(stopped):
+    """SQL that leaves out messages about a source in `stopped` or a post of it. Every message
+    names its page; instr() is 1 for the source's own id and "<its id>.<post>"."""
+    page = "json_extract(payload, '$.data.page_id')"
+    return f" AND instr({page} || '.', ? || '.') <> 1" * len(stopped)
+
+
 def _selection(since, change_id):
     """The WHERE clause and argument that pick the messages of one replay."""
     if change_id is not None:
@@ -155,28 +164,31 @@ def _selection(since, change_id):
     return "created_at >= ?", iso(parse_iso(since))
 
 
-def undelivered(db, since=None, change_id=None):
+def undelivered(db, since=None, change_id=None, stopped=()):
     """Messages that still need sending after a replay: the replayed ones that are not
     DELIVERED (a pass that stops at a network error leaves the rest untouched, with no
     attempt counted), plus any DEAD message or PENDING message that has failed before."""
     where, arg = _selection(since, change_id)
     return db.query(
-        f"SELECT COUNT(*) AS n FROM outbox WHERE ({where} AND state <> 'DELIVERED') "
-        "OR state = 'DEAD' OR (state = 'PENDING' AND attempts > 0)", (arg,))[0]["n"]
+        f"SELECT COUNT(*) AS n FROM outbox WHERE (({where} AND state <> 'DELIVERED') "
+        "OR state = 'DEAD' OR (state = 'PENDING' AND attempts > 0))" + _others(stopped),
+        (arg, *stopped))[0]["n"]
 
 
-def requeue(db, clock, since=None, change_id=None):
+def requeue(db, clock, since=None, change_id=None, stopped=()):
     """Mark messages for re-sending under their original msg_id; returns the count."""
     where, arg = _selection(since, change_id)
-    count = db.query(f"SELECT COUNT(*) AS n FROM outbox WHERE {where}", (arg,))[0]["n"]
+    where, args = where + _others(stopped), (arg, *stopped)
+    count = db.query(f"SELECT COUNT(*) AS n FROM outbox WHERE {where}", args)[0]["n"]
     stamp = iso(clock.now())
     db.batch([(f"UPDATE outbox SET state = 'PENDING', attempts = 0, queued_at = ?, "
-               f"next_attempt_at = ? WHERE {where}", (stamp, stamp, arg))])
+               f"next_attempt_at = ? WHERE {where}", (stamp, stamp, *args))])
     return count
 
 
-def counts(db):
+def counts(db, stopped=()):
     found = {"HELD": 0, "PENDING": 0, "DELIVERED": 0, "DEAD": 0}
-    for row in db.query("SELECT state, COUNT(*) AS n FROM outbox GROUP BY state"):
+    for row in db.query("SELECT state, COUNT(*) AS n FROM outbox WHERE 1" + _others(stopped)
+                        + " GROUP BY state", tuple(stopped)):
         found[row["state"]] = row["n"]
     return found

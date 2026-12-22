@@ -15,7 +15,10 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "silentflate.example.toml"
 class ConfigTest(unittest.TestCase):
     def test_example_loads(self):
         loaded = config.load(EXAMPLE)
-        self.assertEqual([p.id for p in loaded.pages], ["openai-pricing", "google-pricing"])
+        self.assertEqual([(p.id, p.state) for p in loaded.pages], [
+            ("openai-pricing", "paused"), ("google-pricing", "active"),
+            ("anthropic-pricing", "awaiting permission"), ("xai-pricing", "awaiting permission"),
+            ("xai-release-notes", "awaiting permission")])
         self.assertEqual(loaded.confirm_delay_s, 120)
         self.assertEqual(loaded.webhook_url, "")
         self.assertTrue(loaded.archive_enabled)
@@ -31,9 +34,19 @@ class ConfigTest(unittest.TestCase):
         page = config_data()["page"][0]
         self.assertBad(page=[])
         self.assertBad(page=[page, page])
+        self.assertBad(page=[page, {**page, "id": "demo.notes"}])
+        self.assertBad(feed=[{**page, "id": "ms.blog"}])
         self.assertBad(page=[{**page, "url": "http://example.test/"}])
         self.assertBad(page=[{**page, "id": "Bad Id"}])
         self.assertBad(page=[{**page, "extractor": "../evil"}])
+        self.assertBad(page=[{**page, "state": "Paused"}])
+        self.assertBad(page=[{**page, "state": True}])
+        self.assertBad(page=[{**page, "extractor": "../evil", "state": "awaiting permission"}])
+        unwritten = {k: v for k, v in page.items() if k != "extractor"}
+        self.assertBad(page=[unwritten])          # only a source that was never read needs none
+        self.assertBad(page=[{**unwritten, "state": "paused"}])
+        self.assertEqual(config.parse(config_data(
+            page=[{**unwritten, "state": "awaiting permission"}])).pages[0].extractor, "")
         self.assertBad(confirm_delay_s=-1)
         self.assertBad(webhook={"url": "ftp://x"})
         self.assertBad(archive={"enabled": "yes"})

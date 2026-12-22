@@ -8,7 +8,7 @@ from unittest import mock
 
 import demo_extractor
 from silentflate.canon import canonical_json
-from silentflate.export import GitPublisher, PublishError, run_export, source_of
+from silentflate.export import GitPublisher, PublishError, merge_items, run_export, source_of
 from silentflate.merkle import leaf_hash
 from silentflate.model import Segment, Value, change_id
 from silentflate.pipeline import key_tiers, load_snapshot, page_sources, verify
@@ -253,6 +253,164 @@ class ExportTest(unittest.TestCase):
                 self.assertEqual(list(carried_values(h.db, "demo", values, fake_zone)), [key])
                 moved = {key: dataclasses.replace(values[key], unit="per 1K tokens")}
                 self.assertEqual(carried_values(h.db, "demo", moved, fake_zone), {})
+
+    def test_brought_forward_without_the_old_line(self):
+        """The increase is recorded on the new day, and the deadline cites the page that
+        states that day, not the one with the old date."""
+        h = self.h
+        h.run(page(etag='"0"'))
+        sooner = page(fixture("pricing.html").replace(LINE, "$1.50 starting December 28, 2026."),
+                      etag='"1"')
+        h.run(sooner, sooner)
+        (item,) = self.read("deadlines.json")["items"]
+        self.assertEqual((item["effective_date"], item["before"], item["after"], item["status"]),
+                         ("2026-12-28", "0.75", "1.5", "upcoming"))
+        baseline = load_snapshot(h.db, h.state()["baseline_snapshot_id"])
+        self.assertEqual(item["evidence"]["raw_sha256"], baseline.raw_sha256)
+        self.assertIn(["$1.50 starting December 28, 2026."],
+                      [cell for _, cell in item["source"]["cells"]])
+        for day in ("2026-12-28", "2027-01-01", "2027-01-02"):
+            h.clock.set(day + "T09:00:00+00:00")
+            h.run(page("", status=304))
+        self.assertEqual(
+            [(r["cause"], r["label"], r["effective_at"])
+             for r in h.rows("SELECT * FROM changes ORDER BY rowid")][1:],
+            [("schedule", "PRICE_INCREASE", "2026-12-28T08:00:00Z")])
+        self.assertEqual(verify(h.deps)[0], [])
+
+    def moved_on(self, *cells):
+        """The deadline and the schedule records for alpha-flash/input after the page showed
+        each cell on a later day of December, only the new price with a date or without."""
+        self.h = h = Harness(self)
+        bodies = [page()] + [page(fixture("pricing.html").replace(LINE, c)) for c in cells]
+        h.run(bodies[0])
+        for body in bodies[1:]:
+            h.run(body, body, hours=24)
+        (item,) = self.read("deadlines.json")["items"]
+        for day in ("2026-12-29", "2027-01-01", "2027-02-01"):
+            h.clock.set(day + "T09:00:00+00:00")
+            h.run(bodies[-1])
+        self.assertEqual(verify(h.deps)[0], [])
+        return item, [(r["label"], r["effective_at"], r["before_snapshot_id"]) for r in h.rows(
+            "SELECT * FROM changes WHERE cause = 'schedule' ORDER BY rowid")]
+
+    def test_date_moved_more_than_once(self):
+        """Each time only the new price is left on the page. The old price applies until the
+        last date it stated, and the deadline and the record cite the page that stated it."""
+        sooner, later = ("$1.50 starting December 29, 2026.", "$1.50 starting February 1, 2027.")
+        back = "$1.50 starting January 1, 2027."
+        for cells, day, stated_by in (
+                ((sooner,), "2026-12-29", 1), ((later,), "2027-02-01", 1),
+                ((sooner, "$1.50"), "2026-12-29", 1), ((later, "$1.50"), "2027-02-01", 1),
+                ((sooner, back), "2027-01-01", 2), ((later, sooner), "2026-12-29", 2)):
+            with self.subTest(cells):
+                item, records = self.moved_on(*cells)
+                self.assertEqual(
+                    (item["effective_date"], item["before"], item["after"], item["direction"]),
+                    (day, "0.75", "1.5", "increase"))
+                snapshots = self.h.rows(
+                    "SELECT snapshot_id, raw_sha256 FROM snapshots ORDER BY rowid")
+                self.assertEqual(records, [("PRICE_INCREASE", day + "T08:00:00Z",
+                                            snapshots[stated_by]["snapshot_id"])])
+                self.assertEqual(item["evidence"]["raw_sha256"],
+                                 snapshots[stated_by]["raw_sha256"])
+
+    def after_the_date(self, *cells):
+        """The items for alpha-flash/input when the page keeps LINE until the date has passed
+        and then shows each cell in turn: [(date, before, after, direction, status)]."""
+        self.h = h = Harness(self)
+        h.run(page())
+        h.clock.set("2027-01-01T08:00:00+00:00")
+        h.run(page())
+        for cell in cells:
+            body = page(fixture("pricing.html").replace(LINE, cell))
+            h.run(body, body)
+        self.assertEqual(verify(h.deps)[0], [])
+        return self.items()
+
+    def items(self):
+        return [tuple(i[f] for f in ("effective_date", "before", "after", "direction", "status"))
+                for i in self.read("deadlines.json")["items"]]
+
+    def test_expired_line_removed_after_the_date(self):
+        """The page keeps only the new price with its date. The deadline then lost the old
+        price and with it the increase, though the record of January 1 has both."""
+        stated = [("2027-01-01", "0.75", "1.5", "increase", "in_effect")]
+        self.assertEqual(self.after_the_date(), stated)
+        self.assertEqual(self.after_the_date("$1.50 starting January 1, 2027."), stated)
+        self.assertEqual(self.after_the_date("$1.50 starting January 1, 2027.", "$1.50"), stated)
+        # Another price with that date is not what the record says.
+        other = [("2027-01-01", None, "1.75", None, "in_effect")]
+        self.assertEqual(self.after_the_date("$1.75 starting January 1, 2027."), other)
+        (page_item,) = self.read("deadlines.json")["items"]
+        record = {**page_item, "before": "0.75", "after": "1.5", "direction": "increase"}
+        self.assertEqual(merge_items([page_item], [record], {page_item["key"]: "1.75"}),
+                         [page_item])
+
+    def test_boundary_undone_after_it_passed(self):
+        """A price rolled back, or a date postponed, after the date: the increase stayed
+        "in effect" for 90 days. It stays in changes.json."""
+        postponed = "$0.75 through January 31, 2027. / $1.50 starting February 1, 2027."
+        for cells, expected in (
+            (["$0.75"], []),
+            (["$1.50", "$0.75"], []),
+            ([postponed], [("2027-02-01", "0.75", "1.5", "increase", "upcoming")]),
+            (["$0.75 through January 3, 2027. / $1.50 starting January 4, 2027."],
+             [("2027-01-04", "0.75", "1.5", "increase", "upcoming")]),
+        ):
+            with self.subTest(cells):
+                self.assertEqual(self.after_the_date(*cells), expected)
+                self.assertEqual([r["label"] for r in self.h.rows(
+                    "SELECT label FROM changes WHERE cause = 'schedule'")], ["PRICE_INCREASE"])
+        # It does not come back when the new date has passed, nor when the page is tidied then.
+        self.after_the_date(postponed)
+        self.h.clock.set("2027-02-01T09:00:00+00:00")
+        self.h.run(page(fixture("pricing.html").replace(LINE, postponed)))
+        moved = [("2027-02-01", "0.75", "1.5", "increase", "in_effect")]
+        self.assertEqual(self.items(), moved)
+        for cell in ("$1.50 starting February 1, 2027.", "$1.50"):
+            body = page(fixture("pricing.html").replace(LINE, cell))
+            self.h.run(body, body)
+            self.assertEqual(self.items(), moved)
+        # An early tidy of the next step leaves the present one in force.
+        step = "$1.50 through January 14, 2027. / $2.00 starting January 15, 2027."
+        first = ("2027-01-01", "0.75", "1.5", "increase", "in_effect")
+        self.assertEqual(self.after_the_date(step, "$2.00"),
+                         [first, ("2027-01-15", "1.5", "2", "increase", "upcoming")])
+        # A later step does not undo an earlier one, also when only the last price is left;
+        # a rollback to the first step leaves that one.
+        second = ("2027-01-15", "1.5", "2", "increase", "in_effect")
+        for last, expected in (("$2.00", [first, second]), ("$1.50", [first]), ("$0.75", [])):
+            with self.subTest(last):
+                self.after_the_date(step)
+                self.h.clock.set("2027-01-15T09:00:00+00:00")
+                unchanged = page(fixture("pricing.html").replace(LINE, step))
+                self.h.run(unchanged)
+                body = page(fixture("pricing.html").replace(LINE, last))
+                self.h.run(body, body)
+                self.assertEqual(self.items(), expected)
+
+    def test_preview_matches_its_evidence(self):
+        """The cells come from the page as it reads now. Under an item that cites an older
+        copy they contradicted its date, so such an item has none."""
+        h = self.h
+        h.run(page())
+        (stated,) = self.read("deadlines.json")["items"]
+        self.assertIn([LINE], [cell for _, cell in stated["source"]["cells"]])
+        tidied = page(fixture("pricing.html").replace(LINE, "$1.50"))
+        h.clock.set("2026-12-31T12:00:00+00:00")
+        h.run(tidied, tidied)
+        for when in ("2026-12-31T14:00:00+00:00", "2027-01-01T09:00:00+00:00"):
+            h.clock.set(when)
+            h.run(tidied)
+            (item,) = self.read("deadlines.json")["items"]
+            self.assertEqual(item["evidence"], stated["evidence"])
+            self.assertEqual(item["source"], {**stated["source"], "cells": None})
+        # The same when the line goes only after the date.
+        self.after_the_date("$1.50")
+        (item,) = self.read("deadlines.json")["items"]
+        self.assertIsNone(item["source"]["cells"])
+        self.assertEqual(item["source"]["heading"], stated["source"]["heading"])
 
     def test_early_edit_to_another_value(self):
         """Not an early tidy: the page now gives a value the schedule never promised."""
@@ -579,6 +737,28 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(self.export(h.publisher), [])
         self.assertEqual(len(h.publisher.published), 1)
         self.export(h.publisher)
+        self.assertEqual(len(h.publisher.published), 1)
+
+    def test_kill_before_the_marker_is_published_later(self):
+        """A run killed while it replaces the files: the next one publishes them, though it
+        finds nothing to change. The marker used to be written after the files."""
+        h = self.h
+        real = os.replace
+
+        def killed(source, target):
+            real(source, target)
+            raise KeyboardInterrupt
+
+        h.run(page(), publish=False)
+        for file in h.config.export_dir.iterdir():
+            file.unlink()
+        (h.config.data_dir / "publish.pending").unlink()
+        with mock.patch("silentflate.export.os.replace", killed):
+            for _ in range(2):     # after the first file, then after the second
+                with self.assertRaises(KeyboardInterrupt):
+                    self.export(h.publisher)
+        self.assertEqual(h.publisher.published, [])
+        self.assertEqual(self.export(h.publisher), [])
         self.assertEqual(len(h.publisher.published), 1)
 
     def test_git_publish(self):

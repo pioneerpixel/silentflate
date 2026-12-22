@@ -40,7 +40,14 @@ Two blogs follow, as feeds (§7.5):
 | `workspace-updates` | google-workspace | https://workspaceupdates.googleblog.com/feeds/posts/default?redirect=false |
 | `exchange-blog` | microsoft | https://techcommunity.microsoft.com/category/exchange/blog/exchange |
 
-At most six sources are watched. Out of scope: browser rendering, screenshots, LLM summaries, subscribers and billing,
+At most six sources are watched. The last two are the pricing page of Anthropic, and of xAI the pricing page and the
+release notes (dated model retirements), which count as one source. They have no rule file yet.
+
+Each source has a state (§14), and only an active one is read. Since 2026-12-22 `openai-pricing` is paused and the last
+two sources are awaiting permission, each until its vendor agrees in writing or terms are found that clearly allow
+automated access.
+
+Out of scope: browser rendering, screenshots, LLM summaries, subscribers and billing,
 Slack and CRM, a browser extension and email.
 
 ## 2. Principles
@@ -55,7 +62,7 @@ Slack and CRM, a browser extension and email.
 4. **Polite and honest fetching.** The pipeline respects robots.txt by intent and identifies itself honestly. It makes
    one fetch per page per run, with one confirmation re-fetch allowed only when a change is detected (§7.4). It uses a
    conditional GET where the server supports it. It MUST NOT reach a disallowed URL by any side route, such as mirrors,
-   caches, archive copies or alternative hosts.
+   caches, archive copies or alternative hosts. The same goes for a source that is not active (§14).
 5. **Standard library first.** Python 3.12+. Dependencies MUST be justified in this file: an industry standard, not
    worth re-implementing, and low overhead. Current list:
    - `protego` (pinned in `requirements.txt`): Scrapy's pure-Python robots.txt parser, which implements RFC 9309 parsing
@@ -287,7 +294,9 @@ These are pure functions with no page knowledge, written for the structures the 
   §6.2 step 1), each only when that response carried it. Per
   RFC 9110 §13.1.3 the server ignores `If-Modified-Since` when `If-None-Match` is present, so sending both is harmless.
   Validators are echoed byte for byte. Weak ETags are fine, since `If-None-Match` uses weak comparison (§13.1.2).
-- Timeout 30 s. Maximum decoded body 5 MiB. Larger bodies are an error.
+- Timeout 30 s for each wait on the server, and 60 s for the whole request, checked while the body comes in: a server
+  that sends a byte now and then would otherwise use up the run. The time spent on the headers counts, but is only
+  checked once the body starts. Maximum decoded body 5 MiB. Both are errors.
 - Up to 5 redirects. Each target MUST be HTTPS and MUST pass the robots check. A redirect to a different host is
   recorded in the fetch row. `If-None-Match` and `If-Modified-Since` go only to the requested URL, never to a
   redirect target, since they describe the requested URL's last body.
@@ -296,8 +305,9 @@ These are pure functions with no page knowledge, written for the structures the 
 - **304**: no new raw body. The fetch row points at the previous raw SHA-256, and the previous snapshot stands.
   Extraction is skipped; the schedule evaluation (§10.3) still runs.
 
-What the first pages support today: OpenAI sends a weak ETag and Last-Modified, so 304s are expected between deploys.
-Google sends neither and returns `Cache-Control: no-store`, so every Google run is a full fetch of about 27 KB.
+What the sources support (checked 2026-12-22): OpenAI (paused) sends a weak ETag and Last-Modified and has answered 304.
+The Workspace Updates feed sends both and mostly answers 304. Google's pricing page sends neither and returns
+`Cache-Control: no-store`, so every run of it is a full fetch of about 27 KB.
 
 ### 7.2 robots.txt (RFC 9309)
 
@@ -319,7 +329,7 @@ Google sends neither and returns `Cache-Control: no-store`, so every Google run 
 ### 7.3 Schedule
 
 - `deploy/silentflate.timer` runs `silentflate run` with `OnCalendar=*-*-* *:17:00`, `RandomizedDelaySec=5m` and
-  `Persistent=true`. That is hourly, 24 fetches per page per day, about 2.4 MB a day in total.
+  `Persistent=true`. That is hourly, 24 fetches per active page per day.
 - `deploy/silentflate-watch.timer` runs `silentflate run --watch-only` every 15 minutes. It fetches only pages inside a
   **watch window** and otherwise exits at once. Windows are:
   - derived automatically: for each future segment boundary date *D* on a page (early tidies included, §10.3),
@@ -484,7 +494,11 @@ December 31 / $1.50 from January 1" becoming "$1.50", or "$1.50 starting January
 stated wins over the page as it now reads, so this is not a price change at detection. A candidate that gives any
 other value now, or another value from the boundary on, is a page edit labelled by rules 3–5 as before. So is a
 candidate that dates the new value itself, today or earlier ("$1.50 starting December 30, 2026", read on December 30):
-the vendor brought the change forward, and the later stated date replaces the earlier one.
+the vendor brought the change forward, and the later stated date replaces the earlier one. When that date is still ahead
+("$1.50 starting December 30, 2026", read on December 28, the old line gone), the new date takes the place of the
+boundary: the old value stays in force until then, the edit is `SCHEDULE_CHANGED`, and the increase is recorded on the
+new day (decided 2026-12-21). A postponement is treated in the same way ("$1.50 starting January 15, 2027", the old line
+gone): the old value stays in force until January 14, though the page no longer states it (2026-12-22).
 
 Three refinements (decided 2026-12-21, after the ninth review):
 - "Baseline" in this table means the timeline in force (§10.3), not only the page as it last read. After an early tidy,
@@ -506,21 +520,29 @@ At every run, including 304s and watch runs, the pipeline compares each baseline
 written: rules 3–5 of §10.2, `effective_at` = the boundary instant, before and after = the same Value (but see early
 tidies below), with the two effective segments named in the record. Then `last_evaluated_at` is set to now.
 
+When several boundaries of a value lie between the two times (a source that was paused, a machine that was off), each
+one at which the effective value changes gets its own Change, so a price for one month only is not lost.
+
 This is how the Gemini 3.8 Flash increase on 2027-01-01 alerts at 00:00 UTC even if Google has not edited the page. A
 later page edit that removes the old line is then a `SCHEDULE_TIDIED` change.
 
 After an early tidy (rule 3a) the baseline no longer shows the boundary, so the value is evaluated on the timeline the
 tidy left in force: the before timeline's segments up to the eve of the boundary, then the candidate's from the boundary
-on (none after an early end). It applies while the value still equals what the latest early-tidy page edit of that key
+on (none after an early end). When the edit moved the date, the boundary is the new one. It applies while the value still equals what the latest early-tidy page edit of that key
 left, or, after an early end, while the key is still absent; a second early tidy of the same value keeps what the first
 carried. The schedule Change at the boundary is then the same one an untouched page would give (same label and
-`effective_at`, the two segments named). Its before side is the value and snapshot that stated the old line, and its
-after side is the current baseline (with no value after an early end). Nothing is stored for this: it is derived from
+`effective_at`, the two segments named). Its before side is the value and snapshot that stated the boundary (the page
+before the edit, or, when the edit moved the date, the page after it), and its after side is the current baseline (with no value after an early end). Nothing is stored for this: it is derived from
 the page-edit records each run.
 
 A rule-file update (§6.2) that renames such a key, or changes its value's canonical form, ends this: the old and new
 keys cannot be matched, so the boundary will not alert. Until that boundary, every run logs a warning, `status` names
 the key, and `deploy/dryrun.py` exits 1. Such updates SHOULD wait until the boundary has passed.
+
+A source that is not active is not evaluated either (§14). `last_evaluated_at` stands still, so the dates that pass in the
+meantime are recorded in the first run after it is active again, with their own `effective_at`. They are recorded from
+the page as it was last read, also when the page read in that same run says otherwise. A rule-file update of such a source
+SHOULD wait until it has been active again.
 
 ## 11. Per-page pipeline
 
@@ -694,11 +716,15 @@ Items come from two sources, merged by `id`:
    up to the pulled-forward boundary cite, as `evidence`, the snapshot that stated it;
 2. `cause: schedule` change records whose effective date (the local date of `effective_at` in the value's `tz`, or
    UTC) is no older than 90 days. `before` and `after` come from the record's two segments, `status` is `in_effect`, and
-   `evidence` names the record's raw body.
+   `evidence` names the record's raw body. A record that a later edit undid (a price rolled back, or a date postponed
+   after it had passed) is left out. Per key, the steps are followed back from the value in force: a record is kept only
+   when it gives the value that the next step starts from. It stays in `changes.json`.
 
-When both sources give the same `id`, the baseline wins. A record whose key the baseline no longer has is left out
-when a baseline item has the same date, label, values, unit and currency (a rule-file edit renamed the key). Without source 2, a deadline disappears from the site the
-moment a vendor tidies the old line after the date passes (§10.3), which is exactly when it is in effect.
+When both sources give the same `id`, the baseline wins. If it states no old value (the page kept only "$1.50 starting
+January 1, 2027"), `before` and `direction` come from the record, provided both have the same `after`. A record whose
+key the baseline no longer has is left out when a baseline item has the same date, label, values, unit and currency (a
+rule-file edit renamed the key). Without source 2, a deadline disappears from the site the moment a vendor tidies the old
+line after the date passes (§10.3), which is exactly when it is in effect.
 
 ```json
 {
@@ -735,13 +761,14 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
   move `as_of`.
 - `pages` says, per configured page and feed, and for each followed post that cannot be read, whether it can still be read, so that a site can warn that the page's items may be
   out of date. `status` is the alerted status (§11.4): `DEGRADED` only after 3 runs, so one failed fetch publishes
-  nothing. `last_read_at` is as in §12.1, and null while the status is `OK`, since it would otherwise change the file on
+  nothing. It is `PAUSED` for a source that is not active (§14); a paused feed stands for its posts. `last_read_at` is as in §12.1, and null while the status is `OK`, since it would otherwise change the file on
   every run. A change of status does not move `as_of`.
 - `tiers` is the same object as in a change record (§12.1).
 - `source` says where the value is stated, so the site can preview it and link to it. A rule file may define
   `sources(body)`, which returns `{key prefix: {"anchor", "heading", "cells"}}` for the page; the export runs it on the
   baseline's own raw body, and the longest prefix of the key picks the row. `url` is the page URL plus `#anchor`;
-  `cells` are `[column header, [lines]]` pairs as the page states them, without Markdown's line-break marks. Without a
+  `cells` are `[column header, [lines]]` pairs as the page states them, without Markdown's line-break marks, or null when
+  `evidence` names another body than the baseline's, since they would show today's page under an older date. Without a
   row, a `text` value links with a text fragment (`#:~:text=` and its first words), so the browser highlights the
   notice; anything else links to the page. The fragment stops at a `; ` (rule files put it for a line break) and before
   a quote mark, since those are not on the page as stored. `sources` is display only: it is not part of any Value, hash
@@ -752,7 +779,9 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
 (`detected_at`, `change_id`). Each entry is a change record, with `before` and `after` as Values and an `evidence`
 object.
 
-**Publishing (decided: commit to the site repo).** Config `[export.git]` names a local clone of the deadline site's
+**Publishing (decided: commit to the site repo).** A change to either file is noted in `publish.pending` before the
+files are replaced, and the note is removed after the push, so a run that is killed or fails is made up for by the next
+one. Config `[export.git]` names a local clone of the deadline site's
 repo on the box (`repo_path`), a subdirectory (`target_dir`), a branch, and a commit author. When either export file has
 changed:
 1. `git -C <repo> fetch`, then `pull --ff-only`. If an earlier push failed and the remote has moved since, the unpushed
@@ -768,19 +797,24 @@ repository only. The site MUST NOT be a branch of the code repository. A deploy 
 GitHub lets it use the ruleset bypass of the owner who added it, so no rule that spares the owner holds the key to one
 branch. The site rebuilds through its own push-triggered build.
 
+**Alerts.** The site repository has a GitHub Actions workflow (`.github/alerts.py` there) that opens one issue, assigned to
+the owner, for the changes and unread pages in these two files that no earlier issue lists. A paused page is not one
+of them. It needs no account or secret
+and adds to the webhook (§12.1), which carries signed records and the reason of a fault. It sees only what was pushed.
+
 ## 13. CLI
 
 `python -m silentflate <command>`:
 
 | command | does |
 |---|---|
-| `run [--watch-only] [--page ID] [--no-publish]` | the pipeline (§11); ID is a page or a feed |
+| `run [--watch-only] [--page ID] [--no-publish]` | the pipeline (§11); ID is a page or a feed. One that is not active is not read this way either (§14) |
 | `status` | per-page and per-feed state, last fetch, baseline age (from the baseline body's fetch time) with the snapshot's reason and time, open incidents, outbox counts, public copies (§12.2) |
 | `search <query>` | FTS5 search over changes |
 | `replay (--since ISO \| --change ID)` | re-send webhooks |
 | `export [--no-publish]` | rebuild the export files, and optionally publish |
 | `verify [--page ID]` | re-extract stored raw bodies, re-check every leaf and root hash, and confirm each change's before/after against its snapshots, and each schedule change's segments, `effective_at` and before snapshot against the timeline in force (§10.3), and each public copy and `archive_url` against the values they prove (§12.2) |
-| `robots-check <url>` | show the matching group and rule for a URL |
+| `robots-check <url>` | show the matching group and rule for a URL. Refused for the host of a source that is not active (§14) |
 
 Exit codes:
 - 0: OK.
@@ -802,6 +836,7 @@ id = "google-pricing"
 vendor = "google"
 url = "https://aistudio.google.com/docs/pricing"
 extractor = "extractors.google_pricing"
+state = "active"                  # the default; or "paused", "awaiting permission"
 
 [[feed]]                          # a page that lists posts (§7.5)
 id = "exchange-blog"              # no other id may begin with this id and a dot
@@ -829,6 +864,18 @@ end   = "2027-01-01T09:00:00Z"
 ```
 
 Secrets are never read from this file.
+
+**`state`** says whether a page or feed is read. Changing this one word pauses a source or takes it up again.
+- `active`: read as described above.
+- `paused`: a run leaves it out altogether. Nothing is requested for it: no page, post, robots.txt, confirming fetch or
+  archive copy, by the timers or by hand. Nothing is recorded or announced for it: no change (also when a date passes that
+  it stated, §10.3), no incident, no message. Messages from before that were not delivered wait in the outbox (§12.1).
+  It does not affect the exit code, also not through a message that was given up, and `replay` leaves its messages alone. What is stored stays as it is, and
+  `verify` and `search` still cover it. The export keeps its items as last read and publishes the status `PAUSED` with
+  `last_read_at`, the time of the last fetch that read it. An item still turns from `upcoming` to `in_effect` on its date,
+  since the vendor stated that date.
+- `awaiting permission`: the same, for a source that was never read. `extractor` may be left out. Nothing is published
+  about it.
 
 ## 15. Interfaces (portability)
 

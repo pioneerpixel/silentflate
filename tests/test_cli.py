@@ -169,6 +169,29 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("allowed", out)
 
+    def test_source_that_is_not_read(self):
+        def state(name):
+            self.toml.write_text((TOML % (PAGE_URL, "")).replace(
+                "[archive]", f'state = "{name}"\n[archive]'), encoding="utf-8")
+
+        state("awaiting permission")
+        self.assertIn("demo: never run (awaiting permission, last checked never)",
+                      self.cli("status")[1])
+        self.write_config()
+        self.two_runs()
+        state("paused")
+        sent = len(self.h.fetcher.requests)
+        code, out = self.cli("status")
+        self.assertEqual(code, 0)
+        self.assertIn("demo: OK (paused, last checked 2026-12-20T13:00:00Z)", out)
+        for argv in (["run"], ["run", "--page", "demo"], ["run", "--watch-only"], ["export"],
+                     ["verify"], ["search", "alpha"]):
+            self.assertEqual(self.cli(*argv)[0], 0, argv)
+        code, out = self.cli("robots-check", PAGE_URL)
+        self.assertEqual((code, out.strip()),
+                         (2, "demo is paused: nothing is asked of example.test"))
+        self.assertEqual(len(self.h.fetcher.requests), sent)
+
     def test_verify(self):
         self.two_runs()
         self.h.clock.advance(days=20)

@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from .canon import canonical_json
 from .clock import parse_iso
 from .diff import carry, pulled_forward
-from .model import Change, ModelError, Segment, Value, boundary_instant, zone
+from .model import Change, ModelError, Segment, Value, boundary_dates, boundary_instant, zone
 from .textsafe import dumps
 
 
@@ -119,13 +119,13 @@ def incident_statement(incident):
 @dataclass(frozen=True)
 class Carried:
     """The timeline an early tidy left in force (SPEC 10.3), and the snapshot that stated
-    the segments the page no longer shows."""
+    its next boundary, `day`."""
 
     value: Value
     source: Value
     snapshot_id: str
     raw_sha256: str
-    day: str          # the boundary the early tidy pulled forward
+    day: str
 
 
 # The labels an early tidy can carry (SPEC 10.2 rule 3a): plain, or with a schedule change
@@ -143,7 +143,8 @@ def same_value(a, b):
 def page_edits(db, page_id):
     return db.query(
         "SELECT change_id, key, label, detected_at, before_json, after_json, "
-        "before_snapshot_id, before_raw_sha256 FROM changes WHERE page_id = ? "
+        "before_snapshot_id, before_raw_sha256, after_snapshot_id, after_raw_sha256 "
+        "FROM changes WHERE page_id = ? "
         "AND cause = 'page_edit' ORDER BY detected_at, change_id", (page_id,))
 
 
@@ -162,14 +163,19 @@ def walk_edits(rows, resolve=zone):
         start = held.value if held else before
         in_force[row["change_id"]] = start
         carried = None
-        day = row["label"] in CARRYING and pulled_forward(
-            start, after, parse_iso(row["detected_at"]), resolve)
+        at = parse_iso(row["detected_at"])
+        day = row["label"] in CARRYING and pulled_forward(start, after, at, resolve)
         if day:
-            # A second early tidy of the same value keeps the snapshot the first one cited.
-            origin = ((held.source, held.snapshot_id, held.raw_sha256) if held
-                      else (before, row["before_snapshot_id"], row["before_raw_sha256"]))
+            # A second early tidy of the same value keeps the snapshot the first one cited;
+            # when the edit moved the date, only the page after it states the boundary.
+            if held and day in boundary_dates(held.source):
+                origin = (held.source, held.snapshot_id, held.raw_sha256)
+            elif before and day in boundary_dates(before):
+                origin = (before, row["before_snapshot_id"], row["before_raw_sha256"])
+            else:
+                origin = (after, row["after_snapshot_id"], row["after_raw_sha256"])
             try:
-                carried = Carried(carry(start, after, day), *origin, day)
+                carried = Carried(carry(start, after, day, at, resolve), *origin, day)
             except ModelError:
                 carried = None   # the timelines do not join; the page as it reads applies
         state[key] = (after, carried)
