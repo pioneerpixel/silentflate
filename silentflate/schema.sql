@@ -142,6 +142,20 @@ CREATE TABLE IF NOT EXISTS captures (
   differs_json    TEXT
 ) STRICT;
 
+-- The posts a feed has listed (SPEC section 7.5). Each is a page of its own.
+CREATE TABLE IF NOT EXISTS posts (
+  page_id       TEXT PRIMARY KEY REFERENCES pages (page_id),
+  feed_id       TEXT NOT NULL REFERENCES pages (page_id),
+  revision      TEXT NOT NULL,      -- as the list states it now
+  read_revision TEXT,               -- the revision last read
+  listed        INTEGER NOT NULL,   -- on the list when it was last read
+  announce      INTEGER NOT NULL,   -- new since the feed's first list: its dates are changes
+  first_seen    TEXT NOT NULL,
+  last_date     TEXT                -- the latest boundary date the post states
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS posts_by_feed ON posts (feed_id, listed);
+
 CREATE TABLE IF NOT EXISTS robots_cache (
   host       TEXT PRIMARY KEY,
   fetched_at TEXT NOT NULL,

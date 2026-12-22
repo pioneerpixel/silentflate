@@ -16,6 +16,19 @@ vendor = "google"
 url = "https://aistudio.google.com/docs/pricing"
 extractor = "extractors.google_pricing"
 
+# Blogs: a page that lists posts, each of which is watched like a page.
+# [[feed]]
+# id = "workspace-updates"
+# vendor = "google-workspace"
+# url = "https://workspaceupdates.googleblog.com/feeds/posts/default?redirect=false"
+# extractor = "extractors.workspace_updates"
+#
+# [[feed]]
+# id = "exchange-blog"
+# vendor = "microsoft"
+# url = "https://techcommunity.microsoft.com/category/exchange/blog/exchange"
+# extractor = "extractors.exchange_blog"
+
 [webhook]
 url = ""                          # empty = messages are HELD
 secret_file = ""                  # or env SILENTFLATE_WEBHOOK_SECRET

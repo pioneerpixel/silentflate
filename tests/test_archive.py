@@ -33,6 +33,7 @@ class FakeArchive:
     def __init__(self, harness):
         self.h, self.site = harness, harness.deps.fetcher
         self.held, self.replies, self.requests, self.down = {}, [], [], None
+        self.url = PAGE_URL
 
     def get(self, url, headers):
         if not url.startswith(archive.HOST) or url == ROBOTS:
@@ -42,11 +43,11 @@ class FakeArchive:
             return self.down
         if url.startswith(archive.LIST_URL):
             query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
-            assert query["url"] == PAGE_URL and query["output"] == "json", query
+            assert query["url"] == self.url and query["output"] == "json", query
             rows = [[s, "200"] for s in sorted(self.held) if query["from"] <= s <= query["to"]]
             body = json.dumps([["timestamp", "statuscode"], *rows] if rows else [])
             return FetchResult(url, 200, {"content-type": "application/json"}, body.encode())
-        if url == archive.SAVE_URL + PAGE_URL:
+        if url == archive.SAVE_URL + self.url:
             reply = self.replies.pop(0)
             if isinstance(reply, FetchResult):
                 return reply
@@ -54,7 +55,7 @@ class FakeArchive:
             self.held[stamp] = reply
             return FetchResult(url, 302, {"location": f"https://evil.test/web/{stamp}/x"})
         stamp = re.fullmatch(re.escape(archive.HOST) + r"/web/(\d{14})id_/(.+)", url)
-        assert stamp and stamp[2] == PAGE_URL, url
+        assert stamp and stamp[2] == self.url, url
         body = self.held.get(stamp[1])
         return FetchResult(url, 200, HTML, body.encode()) if body else FetchResult(url, 404)
 

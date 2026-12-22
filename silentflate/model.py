@@ -62,6 +62,15 @@ def order_segments(segments):
 
 
 @dataclass(frozen=True)
+class Post:
+    """An entry of a feed's list (SPEC section 7.5). `revision` changes when it is edited."""
+
+    id: str
+    url: str
+    revision: str
+
+
+@dataclass(frozen=True)
 class RawValue:
     """What a rule file returns: either `text` to parse or a `timeline`."""
 

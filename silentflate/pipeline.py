@@ -10,7 +10,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from statistics import median
 
-from . import archive, notify
+from . import archive, notify, posts
 from .canon import canonical_json, value_from_canonical
 from .clock import UTC, iso, parse_iso
 from .diff import crossing, diff_values, label_change, schedule_label, section
@@ -39,6 +39,7 @@ MASS_REMOVAL_ABOVE = 0.5
 WATCH_UNTIL = time(9, 0)
 MAX_RETRY_AFTER = timedelta(hours=24)
 MAX_REASON = 300               # characters of an exception message kept in an incident
+COPIES_OF_POSTS = 2            # posts whose public copy is looked for in one run
 STUCK_AFTER = timedelta(hours=1)   # a lock holder older than this needs attention
 
 
@@ -184,6 +185,11 @@ class Attempt:
 class PageRun:
     """Collects everything one page run writes; `commit` stores it in one batch."""
 
+    accept = "text/html"
+    readable = staticmethod(is_html)
+    guarded = True             # the mass-removal guard (SPEC 11.3)
+    keeps_every_body = True
+
     def __init__(self, deps, run_id, page):
         self.deps, self.run_id, self.page = deps, run_id, page
         register_page(deps.db, page)
@@ -193,6 +199,7 @@ class PageRun:
         self.statements = []   # written after the fetch rows
         self.eval_time = None
         self.rules = None
+        self.latest = None     # the values of the last snapshot this run made
         self.rederived_from = None   # the old extractor version, after a successful _rederive
         self.rederive_error = None   # why _rederive failed, for the fallback's incident
         self.robots = Robots(deps.fetcher, deps.db, deps.clock)
@@ -216,7 +223,7 @@ class PageRun:
 
     def _change(self, change):
         self.statements += change_statements(change)
-        data = change_record(change, key_tiers(self.deps, self.page, change.key))
+        data = change_record(change, key_tiers(self.deps, self.page, change.key), self.page.url)
         if change.cause == "schedule":
             # It fires from the baseline, whether or not the page can still be read. The
             # receiver must be able to tell (SPEC 12.1).
@@ -267,10 +274,10 @@ class PageRun:
         deps = self.deps
         fetch_id = _next_id(deps.db, "fetches", "fetch_id") + len(self.attempts)
         at = deps.clock.now()
-        result = follow(deps.fetcher, self.page.url, {"Accept": "text/html", **headers},
+        result = follow(deps.fetcher, self.page.url, {"Accept": self.accept, **headers},
                         allowed=self.robots.allowed)
         attempt = Attempt(number, fetch_id, at, result)
-        if result.body:
+        if result.body and self.keeps_every_body:
             attempt.raw_sha256 = deps.rawstore.put(result.body)
         self.attempts.append(attempt)
         self._classify(attempt, conditional=len(headers) > 0)
@@ -290,13 +297,13 @@ class PageRun:
                 first = self.attempts[0]
                 attempt.kind = "not_modified"
                 attempt.raw_sha256, attempt.root = first.raw_sha256, first.root
-            elif conditional and self.baseline:
+            elif conditional:
                 attempt.kind = "not_modified"
                 attempt.raw_sha256 = self.state["last_raw_sha256"]
-                attempt.root = self.baseline.root_hash
+                attempt.root = self.baseline.root_hash if self.baseline else None
             else:
                 attempt.kind, attempt.reason = "degraded", "unexpected HTTP 304"
-        elif not is_html(result.headers.get("content-type")):
+        elif not self.readable(result.headers.get("content-type")):
             attempt.kind, attempt.reason = "degraded", "not an HTML response"
         else:
             try:
@@ -313,7 +320,8 @@ class PageRun:
         if result.status != 200:
             raise ExtractionError(f"HTTP {result.status}")
         base = self.baseline
-        if base and base.values and base.extractor_version == self.rules.EXTRACTOR_VERSION:
+        if self.guarded and base and base.values \
+                and base.extractor_version == self.rules.EXTRACTOR_VERSION:
             # Masked keys are volatile ("last updated"); losing them is no redesign.
             watched = base.values.keys() - base.masked
             missing = len(watched - values.keys())
@@ -365,6 +373,9 @@ class PageRun:
         except Exception as exc:   # syntax or import error, or a broken contract
             self.broken(f"rule file did not load: {type(exc).__name__}: {exc}")
             return
+        self._fetch_page()
+
+    def _fetch_page(self):
         base = self.baseline
         headers = {}
         if base and base.extractor_version != self.rules.EXTRACTOR_VERSION:
@@ -403,9 +414,12 @@ class PageRun:
         else:
             self._confirm(first)
 
+    def confirm_delay(self):
+        return self.deps.config.confirm_delay_s
+
     def _confirm(self, first):
         """SPEC 7.4: the only case where a page is fetched twice in one run."""
-        self.deps.sleeper.sleep(self.deps.config.confirm_delay_s)
+        self.deps.sleeper.sleep(self.confirm_delay())
         headers = first.result.headers
         second = self._attempt(2, _validators(headers.get("etag"), headers.get("last-modified")))
         was_broken = first.kind == "broken"
@@ -448,6 +462,7 @@ class PageRun:
         version = self.rules.EXTRACTOR_VERSION
         snapshot_id = short_hash(self.page.id, str(fetch_id), root, version)
         self.state["baseline_snapshot_id"] = snapshot_id
+        self.latest = values
         if self.deps.db.query("SELECT 1 AS found FROM snapshots WHERE snapshot_id = ?",
                               (snapshot_id,)):
             return snapshot_id
@@ -678,14 +693,14 @@ def _retry_after(result, now):
         return None
 
 
-def process_page(deps, run_id, page, fetch=True):
-    work = PageRun(deps, run_id, page)
+def process_page(deps, run_id, page, fetch=True, kind=PageRun):
+    work = kind(deps, run_id, page)
     try:
         if fetch:
             work.fetch()
         work.commit()
     except Exception:
-        PageRun(deps, run_id, page).commit()   # schedule events do not depend on the fetch
+        kind(deps, run_id, page).commit()   # schedule events do not depend on the fetch
         raise
 
 
@@ -787,12 +802,15 @@ def _lock_held(deps):
 
 def run(deps, watch_only=False, page_id=None, publish=True):
     """The whole pipeline. Returns the process exit code."""
+    from . import feeds   # it builds on PageRun
+
     config = deps.config
     with run_lock(config.data_dir / "run.lock") as locked:
         if not locked:
             return _lock_held(deps)
         run_id = start_run(deps, "watch" if watch_only else "full")
         pages = [p for p in config.pages if page_id in (None, p.id)]
+        lists = [f for f in config.feeds if page_id in (None, f.id)]
         results = []
 
         for page in pages:
@@ -801,9 +819,13 @@ def run(deps, watch_only=False, page_id=None, publish=True):
                 wanted = not watch_only or in_watch_window(deps, page.id, deps.clock.now())
                 process_page(deps, run_id, page, fetch=wanted)
             results.append(_step(f"page {page.id}", one))
+        for feed in lists:
+            results += feeds.run_feed(deps, run_id, feed, _step, fetch=not watch_only)
 
         if config.archive_enabled:   # before delivery, so that messages can carry the link
-            _step("archive", lambda: archive.run_pass(deps, pages))
+            _step("archive", lambda: archive.run_pass(
+                deps, pages, posts.waiting_for_copy(deps.db, config) if lists else (),
+                COPIES_OF_POSTS))
         results.append(_step("webhook delivery", lambda: send_outbox(deps)))
         results.append(_step("export", lambda: run_export(
             deps.db, config, deps.clock, deps.publisher,
@@ -813,7 +835,8 @@ def run(deps, watch_only=False, page_id=None, publish=True):
         # alerted_status is set for BROKEN and BLOCKED at once, for DEGRADED after
         # DEGRADED_ALERT_AFTER runs, and cleared when the page is read again (SPEC 11.4).
         attention = not all(results) or notify.counts(deps.db)["DEAD"] > 0 or any(
-            (page_state(deps.db, p.id) or {}).get("alerted_status") for p in pages)
+            (page_state(deps.db, p.id) or {}).get("alerted_status")
+            for p in pages + lists + (posts.active(deps.db, config) if lists else []))
         code = 1 if attention else 0
         finish_run(deps, run_id, code)
         return code
@@ -825,7 +848,7 @@ def verify(deps, page_id=None):
     """(problems, notes): re-check hashes, re-extract raw bodies, check changes."""
     db = deps.db
     problems, notes, snapshots = [], [], {}
-    pages = {p.id: p for p in deps.config.pages}
+    pages = {p.id: p for p in [*deps.config.pages, *posts.known(db, deps.config)]}
     where, args = (" WHERE page_id = ?", (page_id,)) if page_id else ("", ())
 
     for row in db.query(f"SELECT DISTINCT raw_sha256 FROM fetches{where}", args):
@@ -855,7 +878,7 @@ def verify(deps, page_id=None):
                                                     edits[row["page_id"]])]
         except Exception as exc:
             problems.append(f"{name}: {type(exc).__name__}: {exc}")
-    return problems + archive.verify(deps, page_id), notes
+    return problems + archive.verify(deps, pages, page_id), notes
 
 
 def _verify_snapshot(deps, page, row, name, problems, notes, snapshots):
@@ -934,11 +957,24 @@ def _verify_schedule(deps, row, after, edits):
     return wrong
 
 
+def _announced(db, row):
+    """Whether the row is a date that a new post states (SPEC 7.5): no before side at all, and
+    the post's own first snapshot after it."""
+    return row["cause"] == "page_edit" and not any(
+        row[f"before_{part}"] for part in ("json", "snapshot_id", "raw_sha256")) and bool(
+        db.query("SELECT 1 AS found FROM posts p JOIN snapshots s ON s.page_id = p.page_id "
+                 "WHERE p.page_id = ? AND p.announce = 1 AND s.snapshot_id = ? "
+                 "AND s.reason = 'baseline'", (row["page_id"], row["after_snapshot_id"])))
+
+
 def _verify_change(deps, row, snapshots, in_force, edits):
     wrong = []
     key = row["key"]
     sides = {}
     for side in ("before", "after"):
+        if side == "before" and _announced(deps.db, row):
+            sides[side] = None
+            continue
         snapshot = snapshots.get(row[f"{side}_snapshot_id"])
         if snapshot is None:
             return [f"{side} snapshot is missing"]

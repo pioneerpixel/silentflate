@@ -331,23 +331,29 @@ def _link_changes(db, page_id):
         db.batch(statements)
 
 
-def run_pass(deps, pages):
-    """At most one snapshot per page. The first outage ends the requests of this pass, so an
-    archive that is down cannot hold the run for a timeout per request."""
+def run_pass(deps, pages, posts=(), limit=0):
+    """At most one snapshot per page, and those of `limit` posts. The first outage ends the
+    requests of this pass, so an archive that is down cannot hold the run for a timeout per
+    request."""
     client = Client(deps)
+    tried = 0
     try:
-        for page in pages:
+        for page in [*pages, *posts]:
             state = deps.db.query("SELECT status FROM page_state WHERE page_id = ?", (page.id,))
             # SPEC 2.4: a page that robots.txt forbids is not read through its copies either.
             if not state or state[0]["status"] == "BLOCKED":
                 continue
             job = _next_job(deps.db, page, deps.clock.now())
+            if job and page in posts:
+                tried += 1
+                if tried > limit:
+                    break
             if job:
                 _attempt(deps, client, page, job)
     except Unavailable as exc:
         log.warning("archive not available, trying again later: %s", safe(exc))
     finally:
-        for page in pages:
+        for page in [*pages, *posts]:
             _link_changes(deps.db, page.id)
 
 
@@ -360,10 +366,10 @@ def counts(db):
 
 # -- verify ------------------------------------------------------------------------
 
-def verify(deps, page_id=None):
-    """Problems: each stored capture is read again, and each link must be proven by one."""
+def verify(deps, pages, page_id=None):
+    """Problems: each stored capture is read again, and each link must be proven by one.
+    `pages` is {id: page}."""
     db, problems = deps.db, []
-    pages = {page.id: page for page in deps.config.pages}
     where, args = (" AND c.page_id = ?", (page_id,)) if page_id else ("", ())
     for row in db.query("SELECT c.*, s.extractor_version FROM captures c JOIN snapshots s "
                         "ON s.snapshot_id = c.snapshot_id WHERE c.state = 'LINKED'" + where, args):

@@ -4,7 +4,7 @@ A change watcher for specific values (prices, limits, dates) on a small set of p
 It keeps a verifiable before/after record of each change, sends a Standard Webhooks
 notification and exports static JSON files. See `SPEC.md`.
 
-The rule files for the two pages are in `extractors/`. On Windows, `pip install tzdata` first: the OpenAI page
+The rule files for the pages and the two blogs are in `extractors/`. On Windows, `pip install tzdata` first: the OpenAI page
 states Pacific time, and Windows has no time zone database.
 
 ## Install
@@ -14,6 +14,11 @@ Python 3.12 or newer and the `git` CLI.
     python -m venv .venv
     .venv/bin/pip install -r requirements.txt
     cp silentflate.example.toml silentflate.toml    # then: vim silentflate.toml
+
+A `[[page]]` is one page with values. A `[[feed]]` is a page that lists posts, such as a blog:
+each post is then watched like a page (SPEC section 7.5). To try a new source next to a live
+setup, give it its own config file with another `data_dir` and `export_dir`, and use
+`--config <file> run --no-publish`.
 
 ## Run
 
@@ -43,4 +48,5 @@ when one differs from what the baseline timelines predict:
 On Windows use `.venv\Scripts\python`. The tests use no network. To also run the
 optional tests against saved real pages, set `SILENTFLATE_REAL_FIXTURES` to a folder
 whose subfolders each hold `body.html`. `SILENTFLATE_ARCHIVE_FIXTURE` does the same for
-a page saved both directly and from the Internet Archive (SPEC section 16).
+a page saved both directly and from the Internet Archive, and `SILENTFLATE_BLOG_FIXTURES`
+for saved blog posts (SPEC section 16).

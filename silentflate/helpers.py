@@ -112,6 +112,70 @@ class _Pre(HTMLParser):
             self.current.append(data)
 
 
+# -- text blocks -------------------------------------------------------------
+
+_BLOCK = frozenset(
+    "address article blockquote dd div dl dt figcaption figure h1 h2 h3 h4 h5 h6 hr li ol p "
+    "section table td th tr ul".split())
+_STRUCK = frozenset(("del", "s", "strike"))
+_LINE_THROUGH_RE = re.compile(r"text-decoration[^;]*line-through", re.IGNORECASE)
+
+
+class _Blocks(HTMLParser):
+    def __init__(self, selector=None):
+        super().__init__(convert_charrefs=True)
+        self.select = _Select(*selector) if selector else None
+        self.stack = []      # (tag, selected, text left out)
+        self.blocks = []
+        self.chunks = []
+        self.tag = None      # the block element the current text began in
+
+    def _flush(self):
+        text = " ".join("".join(self.chunks).split())
+        if text:
+            self.blocks.append((self.tag, text))
+        self.chunks, self.tag = [], None
+
+    def handle_starttag(self, tag, attrs):
+        if tag in _BLOCK or tag == "br":
+            self._flush()
+        if tag in _VOID:
+            return
+        attrs = dict(attrs)
+        self.stack.append((
+            tag, bool(self.select) and self.select._matches(tag, attrs),
+            tag in _STRUCK or tag in ("script", "style")
+            or bool(_LINE_THROUGH_RE.search(attrs.get("style") or ""))))
+
+    def handle_endtag(self, tag):
+        if tag in _BLOCK:
+            self._flush()
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i][0] == tag:
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        if any(left_out for _, _, left_out in self.stack) or (
+                self.select and not any(selected for _, selected, _ in self.stack)):
+            return
+        if self.tag is None and data.strip():
+            self.tag = next((t for t, _, _ in reversed(self.stack) if t in _BLOCK), None)
+        self.chunks.append(data)
+
+
+def text_blocks(markup, selector=None):
+    """[(tag, text)] for every paragraph, list item, heading and so on, in page order; text
+    that is struck out (replaced by the author) is left out. `selector`, as in html_text,
+    limits it to the matching elements."""
+    match = _SELECTOR_RE.fullmatch(selector) if selector else None
+    if selector is not None and not match:
+        raise HelperError("unsupported selector")
+    parser = _parse(_Blocks(match and match.groups()), markup)
+    parser._flush()
+    return parser.blocks
+
+
 # -- tables ------------------------------------------------------------------
 
 class _Tables(HTMLParser):

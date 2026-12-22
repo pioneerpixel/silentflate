@@ -42,6 +42,7 @@ class Config:
     archive_enabled: bool = True
     git: GitExport = GitExport()
     watch_windows: tuple = ()
+    feeds: tuple = ()          # pages that list posts (SPEC section 7.5)
 
 
 _SECRETISH = re.compile(r"secret|token|password|passwd|api_?key|access_key|credential", re.I)
@@ -83,26 +84,37 @@ def _bool(data, key, where, default):
     return value
 
 
-def _pages(items):
-    if not isinstance(items, list) or not items:
-        raise ConfigError("at least one [[page]] is required")
+def _pages(items, name):
+    if not isinstance(items, list):
+        raise ConfigError(f"{name} must be written as [[{name}]]")
     pages = []
     for item in items:
-        _table(item, "page", ("id", "vendor", "url", "extractor"))
-        page = Page(*(_string(item, k, "page") for k in ("id", "vendor", "url", "extractor")))
+        _table(item, name, ("id", "vendor", "url", "extractor"))
+        page = Page(*(_string(item, k, name) for k in ("id", "vendor", "url", "extractor")))
         if not valid_key(page.id) or "/" in page.id:
-            raise ConfigError("page.id must match [a-z0-9][a-z0-9._-]*")
+            raise ConfigError(f"{name}.id must match [a-z0-9][a-z0-9._-]*")
         if not page.vendor:
-            raise ConfigError("page.vendor is empty")
+            raise ConfigError(f"{name}.vendor is empty")
         parts = urlsplit(page.url)
         if parts.scheme != "https" or not parts.hostname or parts.username:
-            raise ConfigError(f"page {page.id}: url must be a plain https URL")
+            raise ConfigError(f"{name} {page.id}: url must be a plain https URL")
         if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", page.extractor):
-            raise ConfigError(f"page {page.id}: extractor must be a module name")
+            raise ConfigError(f"{name} {page.id}: extractor must be a module name")
         pages.append(page)
-    if len({p.id for p in pages}) != len(pages):
-        raise ConfigError("duplicate page.id")
     return tuple(pages)
+
+
+def _sources(data):
+    """(pages, feeds). A post's page id is its feed's id, a dot and the post's own id."""
+    pages, feeds = _pages(data.get("page", []), "page"), _pages(data.get("feed", []), "feed")
+    if not pages and not feeds:
+        raise ConfigError("at least one [[page]] or [[feed]] is required")
+    ids = [p.id for p in pages + feeds]
+    if len(set(ids)) != len(ids):
+        raise ConfigError("duplicate page.id")
+    if any(other.startswith(feed.id + ".") for feed in feeds for other in ids):
+        raise ConfigError("an id must not begin with the id of a feed and a dot")
+    return pages, feeds
 
 
 def _git(data):
@@ -144,8 +156,8 @@ def _windows(items):
 
 def parse(data, base="."):
     _reject_secrets(data)
-    _table(data, "config", ("data_dir", "export_dir", "confirm_delay_s", "page", "webhook",
-                            "archive", "export", "watch_window"))
+    _table(data, "config", ("data_dir", "export_dir", "confirm_delay_s", "page", "feed",
+                            "webhook", "archive", "export", "watch_window"))
     base = Path(base)
     delay = data.get("confirm_delay_s", 120)
     if isinstance(delay, bool) or not isinstance(delay, (int, float)) or delay < 0:
@@ -157,16 +169,18 @@ def parse(data, base="."):
     secret_file = _string(webhook, "secret_file", "webhook", "")
     archive = _table(data.get("archive", {}), "archive", ("enabled",))
     export = _table(data.get("export", {}), "export", ("git",))
+    pages, feeds = _sources(data)
     return Config(
         base / _string(data, "data_dir", "config", "data"),
         base / _string(data, "export_dir", "config", "export"),
         delay,
-        _pages(data.get("page")),
+        pages,
         url,
         str(base / secret_file) if secret_file else "",
         _bool(archive, "enabled", "archive", True),
         _git(export.get("git", {})),
         _windows(data.get("watch_window", [])),
+        feeds,
     )
 
 

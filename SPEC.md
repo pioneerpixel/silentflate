@@ -7,6 +7,7 @@ can accept renamed keys despite the mass-removal guard (§6.2 step 3). After the
 the timeline in force, and rule 3a also covers early ends and tidies that change later dates (§10.2). After the
 eleventh review, exports and schedule messages say when a page can no longer be read (§12.1, §12.3), a long DEGRADED
 page exits 1 (§13), and public copies are looked up, requested without an account and checked by value (§12.2).
+v1.2, 2026-12-21, adds feeds: blogs whose posts are found through a list (§7.5).
 
 silentflate watches a small set of vendor pages and detects changes in specific values: prices, limits and dates. For each
 change it keeps a verifiable before/after record and sends a notification. It also exports static JSON files for a static
@@ -32,8 +33,15 @@ First pages, with their extractors written in a later stage:
 | `openai-pricing` | openai | https://developers.openai.com/api/docs/pricing |
 | `google-pricing` | google | https://aistudio.google.com/docs/pricing |
 
-Out of scope: browser rendering, screenshots, LLM summaries, subscribers and billing, Slack and CRM, a browser extension,
-email, and any pages beyond these two.
+Two blogs follow, as feeds (§7.5):
+
+| feed id | vendor | list |
+|---|---|---|
+| `workspace-updates` | google-workspace | https://workspaceupdates.googleblog.com/feeds/posts/default?redirect=false |
+| `exchange-blog` | microsoft | https://techcommunity.microsoft.com/category/exchange/blog/exchange |
+
+At most six sources are watched. Out of scope: browser rendering, screenshots, LLM summaries, subscribers and billing,
+Slack and CRM, a browser extension and email.
 
 ## 2. Principles
 
@@ -42,7 +50,7 @@ email, and any pages beyond these two.
 2. **Local snapshots are the source of truth.** Every fetched body is stored raw, with its timestamp and SHA-256. Any
    record can be re-derived from those raw bodies (`silentflate verify`).
 3. **Fetched page text is data, never instructions.** Nothing from a page is executed, evaluated, used as a template or
-   followed as a link. It is never put into a commit message or a shell command. It appears only as escaped data in
+   followed as a link. One exception: the addresses of a feed's posts, after the checks of §7.5. It is never put into a commit message or a shell command. It appears only as escaped data in
    JSON, SQLite and webhook payloads.
 4. **Polite and honest fetching.** The pipeline respects robots.txt by intent and identifies itself honestly. It makes
    one fetch per page per run, with one confirmation re-fetch allowed only when a change is detected (§7.4). It uses a
@@ -80,10 +88,11 @@ silentflate/            core package (python -m silentflate)
   diff.py               leaf diff, labels, schedule evaluation (§10)
   db.py                 SQLite adapter, schema, D1-safe batch writes (§9.2)
   pipeline.py           per-page run, guards, confirmation, commit (§11)
+  feeds.py, posts.py    runs of feeds; which posts are known, due and exported (§7.5)
   notify.py             Standard Webhooks signing, outbox delivery (§12.1)
   archive.py            Internet Archive captures (§12.2)
   export.py             deterministic JSON export + git publish (§12.3)
-extractors/             one rule file per page (later stage)
+extractors/             one rule file per page or feed; blog.py is shared by the blogs
 tests/                  unittest suites; fixtures/ holds small synthetic HTML (§16)
 deploy/                 silentflate.service, silentflate.timer, silentflate-watch.timer
 silentflate.example.toml
@@ -177,6 +186,14 @@ def extract(body: str) -> list[RawValue]: ...
 unit, currency, tz, label, plus either `text` (to be parsed with `helpers.parse_timeline`) or `timeline`. It MUST raise,
 not return partial output, when the page structure it expects is missing.
 
+The rule file of a feed (§7.5) also defines the following. Its `extract` reads a post, and `MIN_VALUES` is usually 0.
+
+```python
+MIN_POSTS: int                    # fewer posts on the list than this = broken
+POST_URL: str                     # regex that every post address must match in full
+def posts(body: str) -> list[Post]: ...     # Post(id, url, revision); revision changes with an edit
+```
+
 ### 6.2 Extractor version changes
 
 When `EXTRACTOR_VERSION` differs from the baseline's, the pipeline separates the rule-file edit from vendor edits:
@@ -226,6 +243,8 @@ extractor version is current.
 
 These are pure functions with no page knowledge, written for the structures the research found:
 - `html_text(body, selector)`: text of the elements matching a small tag, id or class selector, using `html.parser`.
+- `text_blocks(markup, selector=None)`: `(tag, text)` for every paragraph, list item, heading and so on. Struck-out
+  text (`<del>`, `<s>`, `<strike>`, a line-through style) is left out: the author has replaced it.
 - `pre_blocks(body)`: unescaped text of `<pre>` elements.
 - `tables(markup)`: parse `<table>` markup into rows of cell text, keeping header cells. Works on the unescaped
   `<pre>` content (a two-pass parse).
@@ -323,6 +342,47 @@ fetches once more, sending the first fetch's validators.
 
 This is the only case where a page is fetched twice in one run.
 
+### 7.5 Feeds
+
+A blog states a date in one of many posts, and may edit that post later. A `[[feed]]` in the config names the page that
+lists the posts. The list is read on every full run, only to find posts and their revisions. Each post is then a page of
+its own, with the id `<feed id>.<post id>` and its own baseline, raw bodies, changes, public copy and `verify`.
+
+**Which posts are fetched.** At most 3 per feed and run, with 5 s before each:
+1. first, a post that is new, whose revision on the list changed, or that was read with another `EXTRACTOR_VERSION`;
+2. then, a post that states a coming date and was not read for 24 h, also after it has left the list.
+
+A post whose fetch failed waits 6 h. When a post is DEGRADED, the feed's other posts wait for the next run. When the
+list cannot be read, no post is fetched, but the dates already known still take effect (§10.3). A watch run fetches
+neither lists nor posts. It only evaluates dates.
+
+**Addresses.** An address from the list is fetched only if it is HTTPS, on the exact host of the feed's own URL,
+at most 500 characters long and matches `POST_URL` in full. One bad entry makes the whole list unreadable (BROKEN).
+The robots check (§7.2) applies to every post. A list holds at most 100 posts.
+
+**What is a change.**
+- The posts of a feed's first list are its starting point: baselines without change records, as for any page.
+- A post found later is news. Each coming date it states is a `VALUE_ADDED` change (cause `page_edit`) without a before
+  side: `before` and the before snapshot are null. A new post without a coming date gives no message.
+- An edit of a post is a change like on any page, confirmed by a second fetch after 30 s (or `confirm_delay_s` if that
+  is less). The mass-removal guard (§11.3) does not apply, since a post has few values and one edit can change them all.
+- A post that leaves the list was not removed. Nothing is recorded.
+
+**What is stored.** The body of a list is kept only when the list has news or cannot be read; it differs on every fetch
+and would add megabytes a day.
+
+**What the two rule files read.**
+- Workspace Updates: the lines under "Rollout", per release track. The weekly recaps are skipped, since they repeat
+  other posts. The list is the blog's Atom feed; with `?redirect=false`, because without it the server redirects to
+  another host over plain HTTP.
+- Exchange: every sentence that names a time still to come on the day the post was published. The entries of a post's
+  own list of updates ("December 9, 2026: Added…") are left out. The list is the blog's category page. No RSS path is
+  used.
+
+In both, only a full date (month, day, year) becomes a boundary. "Toward the end of January 2027" stays text: an edit of
+it is a change, but it fires no schedule change. The key of a sentence leaves its dates out, so moving a date changes
+the value under the same key; rewriting the sentence gives one removed and one added value.
+
 ## 8. Merkle hashing
 
 All hashes are SHA-256, written as lowercase hex. Prefixes separate the domains.
@@ -371,6 +431,7 @@ Tables (columns abridged; the full DDL goes in `silentflate/schema.sql`):
 | `incidents` | incident_id, page_id, kind, at, detail_json, fetch_id |
 | `outbox` | msg_id, event_type, payload, created_at, attempts, next_attempt_at, last_status, state (`HELD`/`PENDING`/`DELIVERED`/`DEAD`) |
 | `captures` | snapshot_id, page_id, state (`WAITING`/`LINKED`/`COVERED`/`GAVE_UP`), attempts, saves, next_attempt_at, checked_at, error, rejected_json, archive_url, captured_at, content_type, raw_sha256, differs_json |
+| `posts` | page_id, feed_id, revision, read_revision, listed, announce, first_seen, last_date (§7.5) |
 | `robots_cache` | host, fetched_at, status, body |
 | `meta` | key, value; holds `schema_version` |
 
@@ -477,6 +538,8 @@ the key, and `deploy/dryrun.py` exits 1. Such updates SHOULD wait until the boun
    and the page state.
 9. Schedule evaluation (§10.3), then the incident and state bookkeeping (§11.4).
 
+Feeds come after the pages: the list first, then the posts that are due (§7.5).
+
 After all pages:
 1. Archive requests for this run's confirmed `page_edit` changes (§12.2).
 2. Outbox delivery (§12.1).
@@ -540,6 +603,7 @@ like hundreds of `VALUE_REMOVED` records.
   not stored with the change, hashed or checked by verify, and a failing `tiers()` gives `{}`. A message carries the
   tiers as of queue time and a replay re-sends it as stored, while `changes.json` always reads the current rule file.
   So the two can differ, and messages queued before the field existed lack it: receivers MUST treat it as optional.
+- It also carries `source_url`, the address of the page or post. It is optional for receivers in the same way.
 - `msg_id` is `msg_` + change_id (or incident_id). It stays the same across retries and replays, so receivers can
   deduplicate.
 - Headers:
@@ -578,7 +642,8 @@ like hundreds of `VALUE_REMOVED` records.
 **What gets a copy.** The unit is the snapshot, since one copy shows all its values. A snapshot needs one while a
 `page_edit` change it brought, or a value in it that has dates, has no link yet. When none is left, it is `COVERED`.
 
-**One attempt.** Each run makes at most one per page, for the newest snapshot that is due, before messages are sent:
+**One attempt.** Each run makes at most one per page, and one for each of at most 2 posts (§7.5; the least tried
+first), for the newest snapshot that is due, before messages are sent:
 1. List the existing captures (`/cdx/search/cdx`) made between the last fetch that still read as before and the next
    snapshot (or now). A page's first fetch has no earlier one; there the list starts 24 h before it.
 2. Read up to 3 of them, nearest to the fetch first and later ones before earlier ones, as the archive stored them
@@ -668,7 +733,7 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
 - `direction` is `increase`, `decrease` or null.
 - `archive_url` is a public copy that states the value (§12.2), or null while there is none. A copy found later does not
   move `as_of`.
-- `pages` says, per configured page, whether it can still be read, so that a site can warn that the page's items may be
+- `pages` says, per configured page and feed, and for each followed post that cannot be read, whether it can still be read, so that a site can warn that the page's items may be
   out of date. `status` is the alerted status (§11.4): `DEGRADED` only after 3 runs, so one failed fetch publishes
   nothing. `last_read_at` is as in §12.1, and null while the status is `OK`, since it would otherwise change the file on
   every run. A change of status does not move `as_of`.
@@ -709,8 +774,8 @@ branch. The site rebuilds through its own push-triggered build.
 
 | command | does |
 |---|---|
-| `run [--watch-only] [--page ID] [--no-publish]` | the pipeline (§11) |
-| `status` | per-page state, last fetch, baseline age (from the baseline body's fetch time) with the snapshot's reason and time, open incidents, outbox counts, public copies (§12.2) |
+| `run [--watch-only] [--page ID] [--no-publish]` | the pipeline (§11); ID is a page or a feed |
+| `status` | per-page and per-feed state, last fetch, baseline age (from the baseline body's fetch time) with the snapshot's reason and time, open incidents, outbox counts, public copies (§12.2) |
 | `search <query>` | FTS5 search over changes |
 | `replay (--since ISO \| --change ID)` | re-send webhooks |
 | `export [--no-publish]` | rebuild the export files, and optionally publish |
@@ -737,6 +802,12 @@ id = "google-pricing"
 vendor = "google"
 url = "https://aistudio.google.com/docs/pricing"
 extractor = "extractors.google_pricing"
+
+[[feed]]                          # a page that lists posts (§7.5)
+id = "exchange-blog"              # no other id may begin with this id and a dot
+vendor = "microsoft"
+url = "https://techcommunity.microsoft.com/category/exchange/blog/exchange"
+extractor = "extractors.exchange_blog"
 
 [webhook]
 url = ""                          # empty = HELD (§12.1)
@@ -791,7 +862,8 @@ the research: partly portable, and only the adapters change. This stage builds n
 
   Real vendor pages are not committed to this public repository. Tests that use them read from the folder named by
   the environment variable `SILENTFLATE_REAL_FIXTURES` and skip when it is unset. `SILENTFLATE_ARCHIVE_FIXTURE` does
-  the same for a page saved both directly (`local/`) and from the Internet Archive (`captures/`).
+  the same for a page saved both directly (`local/`) and from the Internet Archive (`captures/`), and
+  `SILENTFLATE_BLOG_FIXTURES` for saved lists and posts of the two blogs.
 - One throwaway extractor, `tests/demo_extractor.py`, exercises the rule-file contract against the synthetic fixtures.
   The real extractors come later.
 - Every requirement has a test that proves it.

@@ -112,3 +112,9 @@ def decode_body(body, content_type):
 def is_html(content_type):
     return (content_type or "").split(";")[0].strip().lower() in (
         "text/html", "application/xhtml+xml")
+
+
+def is_list(content_type):
+    """HTML or a feed document: what a feed's list may be (SPEC section 7.5)."""
+    return is_html(content_type) or (content_type or "").split(";")[0].strip().lower() in (
+        "application/atom+xml", "application/rss+xml", "application/xml", "text/xml")

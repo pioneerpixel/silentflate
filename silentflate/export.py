@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 from urllib.parse import quote
 
+from . import posts
 from .archive import value_links
 from .canon import value_from_canonical
 from .clock import iso, parse_iso
@@ -190,9 +191,24 @@ def _fetched_at(db, snapshot_id):
     return rows[0]["requested_at"] if rows else None
 
 
-def build_files(db, pages, now, resolve=zone, sources=None, tiers=None):
+def _all_pages(db, config, now):
+    """(pages that can give deadlines, pages whose status is published, every page). Posts of
+    a feed (SPEC 7.5) count only while they matter, since a feed adds some every week."""
+    if not config.feeds:
+        return config.pages, config.pages, config.pages
+    # Two days more than the window, for time zones.
+    since = (now - timedelta(days=WINDOW_DAYS + 2)).date().isoformat()
+    unread = [page for page in posts.active(db, config)
+              if page_status(db, page)["status"] != "OK"]
+    return ([*config.pages, *posts.exported(db, config, since)],
+            [*config.pages, *config.feeds, *unread],
+            [*config.pages, *posts.known(db, config)])
+
+
+def build_files(db, pages, now, resolve=zone, sources=None, tiers=None, listed=None, known=None):
     """`sources(page)` gives the rule file's sources() for the page's baseline body, or {};
-    `tiers(page, key)` its tiers(key)."""
+    `tiers(page, key)` its tiers(key). `listed` are the pages whose status is published and
+    `known` those that changes can belong to, both `pages` when left out."""
     stamps = [
         row["at"] for row in db.query(
             "SELECT MAX(created_at) AS at FROM snapshots UNION ALL "
@@ -235,17 +251,20 @@ def build_files(db, pages, now, resolve=zone, sources=None, tiers=None):
             current,
             record_items(page, _schedule_records(db, page.id), now, resolve, found, tiers),
             values.keys())
-    by_id = {page.id: page for page in pages}
+    by_id = {page.id: page for page in (pages if known is None else known)}
 
     def record(row):
         change, page = change_from_row(row), by_id.get(row["page_id"])
-        return change_record(change, tiers(page, change.key) if tiers and page else None)
+        return change_record(change, tiers(page, change.key) if tiers and page else None,
+                             row["url"])
 
-    records = [record(row) for row in db.query("SELECT * FROM changes")]
+    records = [record(row) for row in db.query(
+        "SELECT c.*, p.url FROM changes c JOIN pages p ON p.page_id = c.page_id")]
     return {
         "changes.json": render_changes(records, as_of),
         "deadlines.json": render_deadlines(
-            items, as_of, filter(None, (page_status(db, page) for page in pages))),
+            items, as_of, filter(None, (
+                page_status(db, page) for page in (pages if listed is None else listed)))),
     }
 
 
@@ -343,7 +362,8 @@ class GitPublisher:
 def run_export(db, config, clock, publisher, publish=True, resolve=zone, sources=None,
                tiers=None):
     """Write the files; publish while a change has not yet reached the site repo."""
-    files = build_files(db, config.pages, clock.now(), resolve, sources, tiers)
+    pages, listed, known = _all_pages(db, config, clock.now())
+    files = build_files(db, pages, clock.now(), resolve, sources, tiers, listed, known)
     changed = write_if_changed(config.export_dir, files)
     marker = Path(config.data_dir) / "publish.pending"
     if changed:

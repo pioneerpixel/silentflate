@@ -23,13 +23,14 @@ def last_read_at(db, page_id):
                     f"AND outcome IN ({marks})", (page_id, *READ_OUTCOMES))[0]["at"]
 
 
-def change_record(change, tiers=None):
+def change_record(change, tiers=None, source_url=None):
     """The shape used by changes.json and webhook payloads. `tiers` is the rule file's
-    tiers(key) (SPEC 12.1): metadata, not part of the stored change."""
+    tiers(key) (SPEC 12.1), `source_url` the page: metadata, not part of the stored change."""
     return {
         "change_id": change.change_id,
         "page_id": change.page_id,
         "vendor": change.vendor,
+        "source_url": source_url,
         "key": change.key,
         "label": change.label,
         "value_label": change.value_label,

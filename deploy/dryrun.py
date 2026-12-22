@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from silentflate import cli, config as config_module, pipeline   # noqa: E402
+from silentflate import cli, config as config_module, pipeline, posts   # noqa: E402
 from silentflate.clock import iso, parse_iso   # noqa: E402
 from silentflate.db import Database   # noqa: E402
 from silentflate.model import (   # noqa: E402
@@ -194,6 +194,11 @@ def main(argv=None, resolve=None):
             webhook_secret_file="", archive_enabled=False,
             git=config_module.GitExport(), watch_windows=())
         db = Database(data / "silentflate.db")
+        # Lists are not read. Their posts that state dates are stepped like pages.
+        config = dataclasses.replace(
+            config, feeds=(), pages=config.pages + tuple(
+                post for post in posts.active(db, config)
+                if pipeline.page_state(db, post.id)["baseline_snapshot_id"]))
         try:
             rawstore = FileRawStore(data / "raw")
             bodies = {}

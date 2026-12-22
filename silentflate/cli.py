@@ -7,7 +7,7 @@ import sys
 from urllib.parse import urlsplit
 
 from . import config as config_module
-from . import archive, notify, pipeline
+from . import archive, notify, pipeline, posts
 from .clock import SystemClock, SystemSleeper, parse_iso
 from .db import Database
 from .export import GitPublisher, PublishError, run_export
@@ -119,6 +119,18 @@ def _status(deps, args):
                 "ORDER BY at DESC LIMIT 1", (page.id, kind))
             since = rows[0]["at"] if rows else "not yet alerted"
             print(f"  open incident: {kind} ({since})")
+    for feed in deps.config.feeds:
+        state = pipeline.page_state(deps.db, feed.id)
+        if not state:
+            print(f"{safe(feed.id)}: never run")
+            continue
+        found = posts.summary(deps.db, feed)
+        print(f"{safe(feed.id)}: {state['status']}; {found['listed']} posts listed, "
+              f"{found['known']} known, {found['unread']} to read")
+    for post in posts.active(deps.db, deps.config):
+        state = pipeline.page_state(deps.db, post.id)
+        if state["status"] != "OK":
+            print(f"  {safe(post.id)}: {state['status']} {safe(post.url)}")
     counts = notify.counts(deps.db)
     print(f"outbox: held {counts['HELD']}, pending {counts['PENDING']}, dead {counts['DEAD']}")
     copies = archive.counts(deps.db)
@@ -236,7 +248,7 @@ def main(argv=None, **overrides):
     except config_module.ConfigError as exc:
         return _usage(f"config error: {exc}")
     page = getattr(args, "page", None)
-    if page and page not in {p.id for p in config.pages}:
+    if page and page not in {p.id for p in config.pages + config.feeds}:
         return _usage(f"unknown page: {page}")
     deps = build_deps(config, overrides)
     try:
