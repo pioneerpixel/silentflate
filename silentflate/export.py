@@ -162,17 +162,18 @@ def _standing(current, recorded, in_force):
 
 def merge_items(current, recorded, in_force):
     """By id, the baseline winning, except that a page which keeps only "$1.50 starting
-    January 1" once the date has passed no longer states the old value: the record does.
-    `in_force` is {key: its value now} for the keys of the baseline. A record of another
-    key is dropped when a baseline item says the same thing: a rule-file edit renamed it."""
+    January 1" once the date has passed no longer states the old value: the record does, and
+    the body it cites, not today's. `in_force` is {key: its value now} for the keys of the
+    baseline. A record of another key is dropped when a baseline item says the same thing: a
+    rule-file edit renamed it."""
     def said(item):
         return tuple(item[f] for f in (
             "effective_date", "label", "before", "after", "unit", "currency"))
 
-    crossed = {item["id"]: item for item in recorded}
+    # Not where the record has no old value either: today's page still states all of that item.
+    crossed = {item["id"]: item for item in recorded if item["before"] is not None}
     current = [
-        {**item, "before": crossed[item["id"]]["before"],
-         "direction": crossed[item["id"]]["direction"]}
+        {**item, **{f: crossed[item["id"]][f] for f in ("before", "direction", "evidence")}}
         if item["before"] is None and item["id"] in crossed
         and crossed[item["id"]]["after"] == item["after"] else item
         for item in current]
@@ -183,27 +184,30 @@ def merge_items(current, recorded, in_force):
                       if item["key"] in in_force or said(item) not in told]
 
 
-def render_deadlines(items, as_of, pages=()):
+def render_deadlines(items, as_of, pages=(), credits=None):
     ordered = sorted(items, key=lambda i: (i["effective_date"], i["id"]))
     return _render({"schema": "silentflate.deadlines/1", "as_of": as_of, "items": ordered,
-                    "pages": list(pages)})
+                    "pages": list(pages), "credits": credits or {}})
 
 
-def render_changes(records, as_of):
+def render_changes(records, as_of, credits=None):
     ordered = sorted(records, key=lambda r: (r["detected_at"], r["change_id"]))
-    return _render({"schema": "silentflate.changes/1", "as_of": as_of, "changes": ordered})
+    return _render({"schema": "silentflate.changes/1", "as_of": as_of, "changes": ordered,
+                    "credits": credits or {}})
 
 
 # -- reading the database ----------------------------------------------------
 
 def _schedule_records(db, page_id):
+    """With the body that stated the boundary as evidence: the record's before side (SPEC
+    10.3). Its after side can be a later page, which was tidied before the date."""
     rows = db.query(
         "SELECT c.*, f.requested_at AS fetched_at FROM changes c "
-        "JOIN snapshots s ON s.snapshot_id = c.after_snapshot_id "
+        "JOIN snapshots s ON s.snapshot_id = c.before_snapshot_id "
         "JOIN fetches f ON f.fetch_id = s.fetch_id "
         "WHERE c.page_id = ? AND c.cause = 'schedule' ORDER BY c.detected_at, c.change_id",
         (page_id,))
-    return [(change_from_row(row), {"raw_sha256": row["after_raw_sha256"],
+    return [(change_from_row(row), {"raw_sha256": row["before_raw_sha256"],
                                     "fetched_at": row["fetched_at"]}) for row in rows]
 
 
@@ -244,10 +248,12 @@ def _all_pages(db, config, now):
             [*config.pages, *posts.known(db, config)])
 
 
-def build_files(db, pages, now, resolve=zone, sources=None, tiers=None, listed=None, known=None):
+def build_files(db, pages, now, resolve=zone, sources=None, tiers=None, listed=None, known=None,
+                credits=None):
     """`sources(page)` gives the rule file's sources() for the page's baseline body, or {};
-    `tiers(page, key)` its tiers(key). `listed` are the pages whose status is published and
-    `known` those that changes can belong to, both `pages` when left out."""
+    `tiers(page, key)` its tiers(key); `credits(page)` its CREDITS, or None. `listed` are the
+    pages whose status is published and `known` those that changes can belong to, both `pages`
+    when left out."""
     stamps = [
         row["at"] for row in db.query(
             "SELECT MAX(created_at) AS at FROM snapshots UNION ALL "
@@ -304,11 +310,12 @@ def build_files(db, pages, now, resolve=zone, sources=None, tiers=None, listed=N
 
     records = [record(row) for row in db.query(
         "SELECT c.*, p.url FROM changes c JOIN pages p ON p.page_id = c.page_id")]
+    shown = [(page, status) for page in (pages if listed is None else listed)
+             if (status := page_status(db, page))]
+    links = {page.id: link for page, _ in shown if credits and (link := credits(page))}
     return {
-        "changes.json": render_changes(records, as_of),
-        "deadlines.json": render_deadlines(
-            items, as_of, filter(None, (
-                page_status(db, page) for page in (pages if listed is None else listed)))),
+        "changes.json": render_changes(records, as_of, links),
+        "deadlines.json": render_deadlines(items, as_of, [status for _, status in shown], links),
     }
 
 
@@ -406,10 +413,10 @@ class GitPublisher:
 
 
 def run_export(db, config, clock, publisher, publish=True, resolve=zone, sources=None,
-               tiers=None):
+               tiers=None, credits=None):
     """Write the files; publish while a change has not yet reached the site repo."""
     pages, listed, known = _all_pages(db, config, clock.now())
-    files = build_files(db, pages, clock.now(), resolve, sources, tiers, listed, known)
+    files = build_files(db, pages, clock.now(), resolve, sources, tiers, listed, known, credits)
     changed = changed_files(config.export_dir, files)
     marker = Path(config.data_dir) / "publish.pending"
     if changed:

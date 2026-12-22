@@ -1,15 +1,18 @@
 import contextlib
 import io
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
 from silentflate import config
 from silentflate.cli import main
+from silentflate.clock import iso
 
 from fakes import config_data
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "silentflate.example.toml"
+SPEC = EXAMPLE.with_name("SPEC.md")
 
 
 class ConfigTest(unittest.TestCase):
@@ -23,8 +26,23 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(loaded.webhook_url, "")
         self.assertTrue(loaded.archive_enabled)
         self.assertFalse(loaded.git.enabled)
-        self.assertEqual(len(loaded.watch_windows), 1)
+        # From the evening before, not from midnight: a postponement published after the last
+        # hourly read of December 31 would come too late.
+        self.assertEqual([[iso(moment) for moment in window] for window in loaded.watch_windows],
+                         [["2026-12-31T20:00:00Z", "2027-01-01T09:00:00Z"]])
         self.assertEqual(loaded.data_dir, EXAMPLE.parent / "data")
+
+    def test_sample_in_the_spec(self):
+        """SPEC 14 shows a sample to copy: it must not start a source that the example keeps
+        paused, and both have the same watch window."""
+        text = SPEC.read_text(encoding="utf-8").split("## 14. Configuration")[1]
+        sample = config.parse(tomllib.loads(text.split("```toml\n")[1].split("```")[0]))
+        example = config.load(EXAMPLE)
+        known = {source.id: source for source in example.pages + example.feeds}
+        for source in sample.pages + sample.feeds:
+            self.assertEqual(source, known[source.id])
+        self.assertEqual({s.state for s in sample.pages + sample.feeds}, {"active", "paused"})
+        self.assertEqual(sample.watch_windows, example.watch_windows)
 
     def assertBad(self, **change):
         with self.assertRaises(config.ConfigError):

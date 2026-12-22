@@ -66,7 +66,8 @@ target_dir = "data/silentflate"
 branch = "main"
 author = "silentflate <silentflate@localhost>"
 
-# Optional manual watch windows, UTC.
+# Optional manual watch windows, UTC. This one starts early, so that a postponement published late
+# on December 31 is read before the increases of January 1 are recorded.
 [[watch_window]]
-start = "2027-01-01T00:00:00Z"
+start = "2026-12-31T20:00:00Z"
 end   = "2027-01-01T09:00:00Z"

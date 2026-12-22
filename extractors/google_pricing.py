@@ -15,6 +15,8 @@ from .common import DATE, notices, plain, prices, unit_after, PRICE_RE
 
 EXTRACTOR_VERSION = "google-1"
 MIN_VALUES = 600
+# The page is licensed under CC BY 4.0, which asks for credit wherever its lines are shown.
+CREDITS = "https://silentflate.pages.dev/#credits"
 
 _TIERS = ("Standard", "Batch", "Flex", "Priority")
 _TABLE_RE = re.compile(r"(<table>.*?</table>)", re.DOTALL)

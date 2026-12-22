@@ -7,15 +7,17 @@ import unittest
 from unittest import mock
 
 import demo_extractor
+from extractors import google_pricing
 from silentflate.canon import canonical_json
 from silentflate.export import GitPublisher, PublishError, merge_items, run_export, source_of
 from silentflate.merkle import leaf_hash
-from silentflate.model import Segment, Value, change_id
-from silentflate.pipeline import key_tiers, load_snapshot, page_sources, verify
+from silentflate.model import FetchResult, Segment, Value, change_id
+from silentflate.pipeline import key_tiers, load_snapshot, page_credits, page_sources, verify
 from silentflate.records import carried_values, load_value, walk_edits
 from silentflate.textsafe import dumps
 
 from fakes import Harness, PAGE_URL, fake_zone, fixture, page
+from test_archive import FakeArchive, link
 
 DEARER = fixture("pricing.html").replace("$3.00", "$3.50")
 LINE = "$0.75 through December 31, 2026. / $1.50 starting January 1, 2027."
@@ -43,7 +45,8 @@ class ExportTest(unittest.TestCase):
     def export(self, publisher=None):
         return run_export(self.h.db, self.h.config, self.h.clock, publisher, resolve=fake_zone,
                           sources=page_sources(self.h.deps),
-                          tiers=lambda page, key: key_tiers(self.h.deps, page, key))
+                          tiers=lambda page, key: key_tiers(self.h.deps, page, key),
+                          credits=lambda page: page_credits(self.h.deps, page))
 
     def test_deadlines(self):
         h = self.h
@@ -110,6 +113,27 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(key_tiers(h.deps, h.config.pages[0], "alpha-flash/output"), {})
         h.deps.load_rules = lambda name: types.SimpleNamespace()
         self.assertEqual(key_tiers(h.deps, h.config.pages[0], "alpha-flash/output"), {})
+
+    def test_credits_in_both_files(self):
+        """The credit that a page's licence asks for goes with its data, also when a file is
+        used without the site. It is no change of the data, so `as_of` stands still."""
+        h, names = self.h, ("changes.json", "deadlines.json")
+        h.run(page())
+        before = {name: self.read(name) for name in names}
+        self.assertEqual([before[name]["credits"] for name in names], [{}, {}])
+        link = "https://example.test/#credits"
+        rules = types.SimpleNamespace(**vars(demo_extractor), CREDITS=link)
+        h.deps.load_rules = lambda name: rules
+        h.run(page())
+        for name in names:
+            self.assertEqual(self.read(name), {**before[name], "credits": {"demo": link}})
+        self.assertEqual(self.export(), [])                    # as the run wrote them
+        self.assertEqual(google_pricing.CREDITS, "https://silentflate.pages.dev/#credits")
+        # A malformed one is left out; a rule file that does not load stops nothing.
+        rules.CREDITS = ["x"]
+        self.assertIsNone(page_credits(h.deps, h.config.pages[0]))
+        h.deps.load_rules = lambda name: 1 / 0
+        self.assertIsNone(page_credits(h.deps, h.config.pages[0]))
 
     def test_source_links(self):
         page = types.SimpleNamespace(url=PAGE_URL)
@@ -346,6 +370,62 @@ class ExportTest(unittest.TestCase):
         record = {**page_item, "before": "0.75", "after": "1.5", "direction": "increase"}
         self.assertEqual(merge_items([page_item], [record], {page_item["key"]: "1.75"}),
                          [page_item])
+
+    def test_tidied_deadline_cites_the_page_that_stated_it(self):
+        """Once only the new price is left, today's page never stated the old one: the
+        deadline keeps the body, its time and its public copy from before."""
+        dated, plain = "$1.50 starting January 1, 2027.", "$1.50"
+        for early, late in (((), (dated,)), ((), (dated, plain)), ((), (plain,)),
+                            ((dated,), (plain,)), ((plain,), (dated,))):
+            with self.subTest(early=early, late=late):
+                self.h = h = Harness(self, archive={"enabled": True})
+                h.deps.fetcher = copies = FakeArchive(h)
+                h.clock.set("2026-12-31T10:00:00+00:00")
+                stamp = copies.stamp()
+                copies.held[stamp] = fixture("pricing.html")
+                h.run(page())
+                (stated,) = self.read("deadlines.json")["items"]
+                self.assertEqual(stated["evidence"]["archive_url"], link(stamp))
+
+                def show(cell):
+                    body = page(fixture("pricing.html").replace(LINE, cell))
+                    copies.replies = [FetchResult("", 404)] * 9   # no copy of the later page
+                    h.run(body, body)
+                    return body
+
+                body = page()
+                for cell in early:
+                    body = show(cell)
+                h.clock.set("2027-01-01T08:00:00+00:00")
+                h.run(body)
+                for cell in late:
+                    show(cell)
+                (item,) = self.read("deadlines.json")["items"]
+                self.assertEqual(
+                    (item["before"], item["after"], item["direction"], item["status"]),
+                    ("0.75", "1.5", "increase", "in_effect"))
+                self.assertEqual(item["evidence"], stated["evidence"])
+                self.assertEqual(item["source"], {**stated["source"], "cells": None})
+                self.assertEqual(verify(h.deps)[0], [])
+
+    def test_item_without_an_old_value_keeps_its_preview(self):
+        """A price or notice that only begins: today's page still states all of it, so a later
+        edit elsewhere must not send the reader back to an older page."""
+        h = self.h
+        begins = with_notice("NOTICE: Starting December 28, 2026, caching costs more.").replace(
+            LINE, "$1.50 starting December 28, 2026.")
+        h.run(page(begins))
+        h.clock.set("2026-12-29T09:00:00+00:00")
+        h.run(page(begins))
+        self.assertEqual(h.count("changes"), 2)
+        edited = begins.replace("$3.00", "$3.50")
+        h.run(page(edited), page(edited))
+        baseline = load_snapshot(h.db, h.state()["baseline_snapshot_id"])
+        items = self.read("deadlines.json")["items"]
+        self.assertEqual([(i["kind"], i["before"], i["evidence"]["raw_sha256"]) for i in items],
+                         [("price", None, baseline.raw_sha256), ("text", None, baseline.raw_sha256)])
+        self.assertIn(["$1.50 starting December 28, 2026."],
+                      [cell for _, cell in items[0]["source"]["cells"]])
 
     def test_boundary_undone_after_it_passed(self):
         """A price rolled back, or a date postponed, after the date: the increase stayed

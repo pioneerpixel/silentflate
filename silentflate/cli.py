@@ -207,7 +207,8 @@ def _export(deps, args):
             changed = run_export(deps.db, deps.config, deps.clock, deps.publisher,
                                  deps.config.git.enabled and not args.no_publish, deps.resolve,
                                  pipeline.page_sources(deps),
-                                 lambda page, key: pipeline.key_tiers(deps, page, key))
+                                 lambda page, key: pipeline.key_tiers(deps, page, key),
+                                 lambda page: pipeline.page_credits(deps, page))
         except PublishError as exc:
             print(f"publish failed: {safe(exc)}", file=sys.stderr)
             return EXIT_ATTENTION

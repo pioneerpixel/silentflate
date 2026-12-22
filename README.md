@@ -21,22 +21,25 @@ each vendor gives permission or its terms clearly allow automated access.
 
 **How often**
 - A page or a blog's list: once an hour. A pricing page also every 15 minutes from 00:00 to 09:00 UTC on a day when a
-  change it announced takes effect.
-- A blog post: when it is new or edited, and once a day while it states a date still to come. At most three posts per blog
-  in an hour.
-- One more request to confirm a detected change.
+  change it announced takes effect, and within a time window set by hand. One is set, from 20:00 UTC on December 31, 2026
+  to 09:00 UTC on January 1, 2027.
+- A blog post: when it is new or edited, when the rules that read it were updated, and once a day while it states a date
+  still to come. At most three posts per blog in an hour, and one that could not be read waits six hours.
+- One more request, at most two minutes later, to confirm a detected change, or that the page can no longer be read.
 - It sends conditional requests where the server supports them.
 
 It also asks the Internet Archive for public copies of pages it has read, which can make the Archive fetch a page.
 
-**robots.txt** is read at most once a day per host and obeyed. A disallowed page is not fetched by any other route.
+**robots.txt** is read once a day per host and obeyed. A host that has none (HTTP 404) sets no rules. When the host cannot
+be reached or answers with HTTP 429 or 5xx, the last good copy counts for up to 30 days, nothing is fetched without
+one, and robots.txt is asked for again at the next request. A disallowed page is not fetched by any other route.
 
-**To stop it:** add this to your robots.txt, which takes effect within a day:
+**To stop it:** add this to your robots.txt. It takes effect at the first hourly run after the last copy is a day old:
 
     User-agent: silentflate
     Disallow: /
 
-or write to **[contact: to be filled in]**, or open an issue on this repository.
+or open an issue on this repository.
 
 ## Install
 

@@ -717,6 +717,16 @@ def key_tiers(deps, page, key):
         return {}
 
 
+def page_credits(deps, page):
+    """The rule file's CREDITS (SPEC 12.3), or None when it has none or does not load."""
+    try:
+        found = getattr(deps.load_rules(page.extractor), "CREDITS", None)
+        return found if isinstance(found, str) else None
+    except Exception as exc:
+        log.warning("%s: no credits: %s", safe(page.id), safe(type(exc).__name__))
+        return None
+
+
 def _checked_sources(page, found):
     """The well-formed rows of a rule file's sources(); a bad one only loses its preview."""
     def text(value):
@@ -839,7 +849,8 @@ def run(deps, watch_only=False, page_id=None, publish=True):
         results.append(_step("export", lambda: run_export(
             deps.db, config, deps.clock, deps.publisher,
             publish and config.git.enabled, deps.resolve, page_sources(deps),
-            lambda page, key: key_tiers(deps, page, key))))
+            lambda page, key: key_tiers(deps, page, key),
+            lambda page: page_credits(deps, page))))
 
         # alerted_status is set for BROKEN and BLOCKED at once, for DEGRADED after
         # DEGRADED_ALERT_AFTER runs, and cleared when the page is read again (SPEC 11.4).
