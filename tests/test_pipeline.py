@@ -134,7 +134,7 @@ class PipelineTest(unittest.TestCase):
             page(fixture("error.html")),                  # broken and far smaller
         ]
         for count, response in enumerate(bad, 1):
-            self.assertEqual(h.run(response), 0)
+            self.assertEqual(h.run(response), int(count >= 3))   # once alerted
             state = h.state()
             self.assertEqual((state["status"], state["consecutive_degraded"]), ("DEGRADED", count))
             self.assertEqual(state["baseline_snapshot_id"], baseline)
@@ -146,6 +146,49 @@ class PipelineTest(unittest.TestCase):
         h.run(page())
         self.assertEqual((h.state()["status"], h.state()["consecutive_degraded"]), ("OK", 0))
         self.assertEqual(h.events(), ["source.degraded", "source.recovered"])
+
+    def test_long_degraded_page_needs_attention(self):
+        """Fifteen days of 403 used to exit 0 on every run."""
+        h = self.h
+        h.run(page())
+        codes = [h.run(page("no", status=403), hours=24) for _ in range(5)]
+        self.assertEqual(codes, [0, 0, 1, 1, 1])
+        self.assertEqual(h.run(watch_only=True), 1)       # a run that does not fetch it, too
+        self.assertEqual(h.run(page()), 0)
+        # Alerted as broken, then degraded: still nobody has read it.
+        redesign = fixture("redesign.html")
+        self.assertEqual(h.run(page(redesign), page(redesign)), 1)
+        self.assertEqual(h.run(page("no", status=403)), 1)
+
+    def test_schedule_message_carries_page_status(self):
+        """A boundary fires from the baseline even while the page cannot be read, and the
+        message says so (SPEC 12.1)."""
+        def messages(h):
+            return [json.loads(r["payload"])["data"] for r in h.rows(
+                "SELECT payload FROM outbox WHERE event_type = 'value.changed'")]
+
+        redesign = page(fixture("redesign.html"))
+        for before, at_boundary, expected in (
+            ((), page(), ("OK", "2027-01-01T08:00:00Z")),
+            ((redesign, redesign), redesign, ("BROKEN", "2026-12-20T13:00:00Z")),
+            ((), page("no", status=403), ("DEGRADED", "2026-12-20T13:00:00Z")),
+        ):
+            h = Harness(self)
+            h.run(page())                                     # 13:00
+            if before:
+                h.run(*before)
+            h.clock.set("2027-01-01T07:00:00+00:00")
+            h.run(at_boundary)
+            (data,) = messages(h)
+            self.assertEqual((data["cause"], data["label"]), ("schedule", "PRICE_INCREASE"))
+            self.assertEqual((data["page_status"], data["last_read_at"]), expected)
+            # Not part of the record: the stored change is the same in all three cases.
+            exported = json.loads((h.config.export_dir / "changes.json").read_bytes())
+            self.assertNotIn("page_status", exported["changes"][0])
+            self.assertEqual(verify(h.deps)[0], [])
+        self.h.run(page())
+        self.h.run(page(DEARER), page(DEARER))                # a page edit: just read
+        self.assertNotIn("page_status", messages(self.h)[0])
 
     def test_retry_after_is_honoured(self):
         h = self.h

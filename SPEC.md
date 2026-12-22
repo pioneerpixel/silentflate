@@ -4,7 +4,9 @@ Status: v1.1, 2026-12-20. Scope: the core pipeline. The two real extractors come
 second review: extractor updates re-derive the baseline (§6.2), `close_timeline` (§6.3), a delivery pass that stops on
 the first failure (§12.1), and deadlines kept after a vendor tidies (§12.3). After the third review, a version bump
 can accept renamed keys despite the mass-removal guard (§6.2 step 3). After the ninth review, labels compare against
-the timeline in force, and rule 3a also covers early ends and tidies that change later dates (§10.2).
+the timeline in force, and rule 3a also covers early ends and tidies that change later dates (§10.2). After the
+eleventh review, exports and schedule messages say when a page can no longer be read (§12.1, §12.3), and a long
+DEGRADED page exits 1 (§13).
 
 silentflate watches a small set of vendor pages and detects changes in specific values: prices, limits and dates. For each
 change it keeps a verifiable before/after record and sends a notification. It also exports static JSON files for a static
@@ -419,7 +421,9 @@ so nothing is lost when a single label is chosen.
 Rule 3a (decided 2026-12-21) covers a vendor that tidies the expiring line before its date: "$0.75 through
 December 31 / $1.50 from January 1" becoming "$1.50", or "$1.50 starting January 1", on December 31. The date the vendor
 stated wins over the page as it now reads, so this is not a price change at detection. A candidate that gives any
-other value now, or another value from the boundary on, is a page edit labelled by rules 3–5 as before.
+other value now, or another value from the boundary on, is a page edit labelled by rules 3–5 as before. So is a
+candidate that dates the new value itself, today or earlier ("$1.50 starting December 30, 2026", read on December 30):
+the vendor brought the change forward, and the later stated date replaces the earlier one.
 
 Three refinements (decided 2026-12-21, after the ninth review):
 - "Baseline" in this table means the timeline in force (§10.3), not only the page as it last read. After an early tidy,
@@ -526,6 +530,10 @@ like hundreds of `VALUE_REMOVED` records.
 - One message per confirmed change (`value.changed`) and per alerting incident (`source.broken`, `source.degraded`,
   `source.recovered`, `source.blocked`). The payload is `{"type", "timestamp", "data"}`; `data` is the change or
   incident record, the same shape as in `changes.json`.
+- A `cause: schedule` message also carries `page_status` (`OK`, `DEGRADED`, `BROKEN` or `BLOCKED`, after this run's fetch)
+  and `last_read_at`, the time of the last fetch that gave the content the baseline stands for. A boundary fires from the
+  baseline even while the page cannot be read (§10.3), so a vendor may have moved the date since. These two say what was
+  known when the message was queued. They are not part of the stored record and not in `changes.json`.
 - A change record carries `tiers`: the tiers the value belongs to, such as `{"service": "batch", "plan": "paid"}`, or
   `{}`. A rule file may define `tiers(key)`; both rule files read the tiers from the key, which comes from the page's
   own structure (Google: `model/service/feature/plan/…`; OpenAI: `section/service/…`). Like `source`, it is metadata:
@@ -620,12 +628,19 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
                "cells": [["Feature", ["Input price"]], ["Free Tier", ["Not available"]],
                          ["Paid Tier, per 1M tokens in USD",
                           ["$0.75 through December 31, 2026.", "$1.50 starting January 1, 2027."]]]}
-  }]
+  }],
+  "pages": [{"page_id": "google-pricing", "vendor": "google",
+             "source_url": "https://aistudio.google.com/docs/pricing",
+             "status": "OK", "last_read_at": null}]
 }
 ```
 
 - `status` is `upcoming` or `in_effect`.
 - `direction` is `increase`, `decrease` or null.
+- `pages` says, per configured page, whether it can still be read, so that a site can warn that the page's items may be
+  out of date. `status` is the alerted status (§11.4): `DEGRADED` only after 3 runs, so one failed fetch publishes
+  nothing. `last_read_at` is as in §12.1, and null while the status is `OK`, since it would otherwise change the file on
+  every run. A change of status does not move `as_of`.
 - `tiers` is the same object as in a change record (§12.1).
 - `source` says where the value is stated, so the site can preview it and link to it. A rule file may define
   `sources(body)`, which returns `{key prefix: {"anchor", "heading", "cells"}}` for the page; the export runs it on the
@@ -672,7 +687,8 @@ branch. The site rebuilds through its own push-triggered build.
 
 Exit codes:
 - 0: OK.
-- 1: something needs attention: BROKEN, BLOCKED, a dead message, a failed publish, or a failed verify.
+- 1: something needs attention: a page that is BROKEN, BLOCKED, or DEGRADED for 3 runs or more (§11.4), a dead message, a
+  failed publish, or a failed verify.
 - 2: a usage or config error.
 
 ## 14. Configuration

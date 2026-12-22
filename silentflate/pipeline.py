@@ -23,8 +23,9 @@ from .model import (
 )
 from .rawstore import RawStoreError
 from .records import (
-    carried_values, change_record, change_statements, dropped_carries, incident_record,
-    incident_statement, load_segment, load_value, page_edits, same_value, walk_edits,
+    OK_OUTCOMES, READ_OUTCOMES, carried_values, change_record, change_statements,
+    dropped_carries, incident_record, incident_statement, last_read_at, load_segment,
+    load_value, page_edits, same_value, walk_edits,
 )
 from .robots import Robots
 from .textsafe import dumps, safe
@@ -39,7 +40,6 @@ WATCH_UNTIL = time(9, 0)
 MAX_RETRY_AFTER = timedelta(hours=24)
 MAX_REASON = 300               # characters of an exception message kept in an incident
 STUCK_AFTER = timedelta(hours=1)   # a lock holder older than this needs attention
-OK_OUTCOMES = ("BASELINE", "REBASELINE", "UNCHANGED", "CHANGED", "CONFIRMED")
 
 
 @dataclass
@@ -217,8 +217,16 @@ class PageRun:
 
     def _change(self, change):
         self.statements += change_statements(change)
-        self._message("msg_" + change.change_id, "value.changed",
-                      change_record(change, key_tiers(self.deps, self.page, change.key)))
+        data = change_record(change, key_tiers(self.deps, self.page, change.key))
+        if change.cause == "schedule":
+            # It fires from the baseline, whether or not the page can still be read. The
+            # receiver must be able to tell (SPEC 12.1).
+            data.update(page_status=self.state["status"], last_read_at=self._last_read_at())
+        self._message("msg_" + change.change_id, "value.changed", data)
+
+    def _last_read_at(self):
+        read = [iso(a.at) for a in self.attempts if a.outcome in READ_OUTCOMES]
+        return max(read) if read else last_read_at(self.deps.db, self.page.id)
 
     # -- page status (SPEC 11.4) --
 
@@ -812,9 +820,10 @@ def run(deps, watch_only=False, page_id=None, publish=True):
             publish and config.git.enabled, deps.resolve, page_sources(deps),
             lambda page, key: key_tiers(deps, page, key))))
 
+        # alerted_status is set for BROKEN and BLOCKED at once, for DEGRADED after
+        # DEGRADED_ALERT_AFTER runs, and cleared when the page is read again (SPEC 11.4).
         attention = not all(results) or notify.counts(deps.db)["DEAD"] > 0 or any(
-            (page_state(deps.db, p.id) or {}).get("status") in ("BROKEN", "BLOCKED")
-            for p in pages)
+            (page_state(deps.db, p.id) or {}).get("alerted_status") for p in pages)
         code = 1 if attention else 0
         finish_run(deps, run_id, code)
         return code

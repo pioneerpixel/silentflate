@@ -115,6 +115,17 @@ class DiffTest(unittest.TestCase):
         self.assertIsNone(pulled_forward(NOW_AND_NEXT, v("2"), later))
         self.assertIsNone(pulled_forward(NOW_AND_NEXT, NOW_AND_NEXT, NOW))
 
+    def test_dated_early_start_is_a_change(self):
+        """The page dates the scheduled price today or earlier: it was brought forward. It
+        used to pass for an early tidy, which hid the increase until the old date."""
+        today = v(("1", None, "2026-12-19"), ("2", "2026-12-20"))
+        for after in (today, v(("2", "2026-12-20")), v(("2", "2026-12-01"))):
+            self.assertIsNone(pulled_forward(NOW_AND_NEXT, after, NOW))
+            self.assertEqual(label(NOW_AND_NEXT, after), "PRICE_INCREASE")
+        # Announced a day ahead, only the schedule moved.
+        self.assertEqual(label(NOW_AND_NEXT, v(("1", None, "2026-12-20"), ("2", "2026-12-21"))),
+                         "SCHEDULE_CHANGED")
+
     def test_early_end(self):
         """SPEC 10.2 rule 3a: a value removed before its own end date, with nothing added
         in its section, is an early end; anything else stays VALUE_REMOVED."""

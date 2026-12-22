@@ -217,6 +217,25 @@ class NoticesTest(unittest.TestCase):
             found = common.notices(paragraphs)
             self.assertEqual([(v.key, v.timeline[0].value) for v in found], expected)
 
+    def test_extended_notice_without_a_readable_date(self):
+        """A promotion extended in words this file cannot date used to disappear, so its
+        old end date was recorded on 2027-01-01 as if it had ended."""
+        text = ("For Model X for Law, Model Y for Law, and the Healthcare model configurations "
+                "listed here, promotional pricing is available at least through December 31, 2026.")
+        (before,) = common.notices([text])
+        self.assertEqual(before.timeline, [Segment(text, None, "2026-12-31")])
+        for extended in ("at least through January 2027", "through the end of January 2027",
+                         "until further notice", "through 31 January 2027",
+                         "through 2027-01-31"):
+            paragraph = text.replace("at least through December 31, 2026", extended)
+            (after,) = common.notices([paragraph])
+            self.assertEqual((after.key, after.timeline), (before.key, [Segment(paragraph)]))
+        # A date it can read still bounds the notice; other undated text is no notice.
+        (dated,) = common.notices([text.replace("December 31, 2026", "January 31, 2027")])
+        self.assertEqual(dated.timeline[0].until, "2027-01-31")
+        self.assertEqual(common.notices(["Pricing is per 1M tokens until further notice."]), [])
+        self.assertEqual(len(common.notices(["Promotional Ultra pricing ends in spring."])), 1)
+
 
 class OpenAITest(unittest.TestCase):
     def test_islands_and_tables(self):
@@ -236,6 +255,23 @@ class OpenAITest(unittest.TestCase):
                               ("flagship/batch/model-x/input", "2")):
             self.assertEqual((values[key].kind, timeline(values, key)),
                              ("price", [Segment(expected)]), key)
+
+    def test_openai_cell_with_a_date_or_unknown_unit_raises(self):
+        """One amount used to be read and the rest of the cell ignored: a stated date was
+        lost, and a price per 1K tokens was stored as one per 1M."""
+        def cell(text):
+            return run(openai_pricing, openai_body(row=("model-x", 2, 0.5, text)))
+
+        for text in ("$0.05 / minute through January 31, 2027",
+                     "$0.06 / minute starting February 1, 2027", "$0.06 from Feb 2027",
+                     "$32 / 1K tokens", "$0.10 / hour", "$0.10 / second", "$0.10 per call"):
+            with self.assertRaises(Exception, msg=text):
+                cell(text)
+        key = "flagship/standard/model-x/output"
+        for text, unit in (("$8", "per_1m_tokens"), ("$0.05 / minute", "per_minute"),
+                           ("$15 / 1M characters", "per_1m_characters")):
+            self.assertEqual(cell(text)[key].unit, unit)
+        self.assertEqual(timeline(cell("Free"), key), [Segment("Free")])
 
     def test_disagreement_raises(self):
         with self.assertRaises(Exception):

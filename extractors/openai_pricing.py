@@ -9,7 +9,7 @@ import html
 import re
 from decimal import Decimal
 
-from silentflate.helpers import astro_islands, slug, tables
+from silentflate.helpers import DATEISH_RE, astro_islands, slug, tables
 from silentflate.model import RawValue, Segment
 
 from .common import notices, plain, prices, unit_after
@@ -66,7 +66,9 @@ def _name(cell):
 
 
 def _value(key, label, cell, default):
-    """A number, "$x / unit" text, "Free", or "-" (not offered: no value)."""
+    """A number, "$x / unit" text, "Free", or "-" (not offered: no value). Raises for one
+    price with a date, or with a unit this file does not know: read as a plain price, the
+    date would be lost and the amount stored per the column's unit."""
     if isinstance(cell, (int, float, Decimal)) and not isinstance(cell, bool):
         return [RawValue(key, "price", default, "USD", label=label,
                          timeline=[Segment(_fixed(cell))])]
@@ -75,6 +77,10 @@ def _value(key, label, cell, default):
     found = prices(cell)
     if len(found) == 1:
         amount, after = found[0]
+        if DATEISH_RE.search(cell):
+            raise ValueError(f"a date in a price cell: {cell!r}")
+        if re.search(r"/|\bper\b", after) and unit_after(after, None) is None:
+            raise ValueError(f"unknown unit in a price cell: {cell!r}")
         return [RawValue(key, "price", unit_after(after, default), "USD", label=label,
                          timeline=[Segment(amount)])]
     return [RawValue(key, "text", label=label, timeline=[Segment(cell)])]

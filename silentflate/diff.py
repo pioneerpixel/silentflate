@@ -46,7 +46,8 @@ def pulled_forward(before, after, at, resolve=zone):
     3a), else None. That is: the value in effect at `at` changed, the next value that
     `before` schedules is in effect in `after` from that boundary on, and before the
     boundary `after` gives either that value or none (the expiring line was removed, with
-    or without the date of the next one).
+    or without the date of the next one). A value that `after` itself dates, today or
+    earlier, has begun: the vendor brought it forward, which is a change.
 
     `after` None is an early end: the value was removed, and `before` schedules nothing
     from its next boundary on (a notice that ends). Whether a removal may count as a tidy
@@ -58,6 +59,9 @@ def pulled_forward(before, after, at, resolve=zone):
         return None
     now_after = effective_value(after, at, resolve) if after is not None else None
     if effective_value(before, at, resolve) == now_after:
+        return None
+    stated = effective_segment(after, at, resolve) if after is not None else None
+    if stated and stated.from_:
         return None
     for day in boundary_dates(before):
         instant = boundary_instant(day, before.tz, resolve)

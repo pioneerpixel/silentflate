@@ -10,6 +10,19 @@ from .model import Change, ModelError, Segment, Value, boundary_instant, zone
 from .textsafe import dumps
 
 
+# Fetches that gave a readable page (SPEC 11). A 304 stands for the last accepted body.
+OK_OUTCOMES = ("BASELINE", "REBASELINE", "UNCHANGED", "CHANGED", "CONFIRMED")
+READ_OUTCOMES = (*OK_OUTCOMES, "NOT_MODIFIED")
+
+
+def last_read_at(db, page_id):
+    """When the page last read as the baseline says, or None. Fetches that failed, could
+    not be extracted or did not repeat (POSSIBLE_AB) do not count."""
+    marks = ", ".join("?" * len(READ_OUTCOMES))
+    return db.query(f"SELECT MAX(requested_at) AS at FROM fetches WHERE page_id = ? "
+                    f"AND outcome IN ({marks})", (page_id, *READ_OUTCOMES))[0]["at"]
+
+
 def change_record(change, tiers=None):
     """The shape used by changes.json and webhook payloads. `tiers` is the rule file's
     tiers(key) (SPEC 12.1): metadata, not part of the stored change."""

@@ -6,6 +6,8 @@ from silentflate.helpers import DATE, parse_date, slug
 from silentflate.model import RawValue, Segment
 
 PRICE_RE = re.compile(r"\$(\d[\d,]*(?:\.\d+)?)")
+# A notice that is kept whatever it says about dates (see notices()).
+PROMOTION_RE = re.compile(r"\bpromotional (?:\S+ )?pricing\b", re.IGNORECASE)
 
 _UNITS = (
     (r"\s*/\s*1,000,000 tokens per hour", "per_1m_tokens_per_hour"),
@@ -48,6 +50,10 @@ def notices(paragraphs):
     """A value for each paragraph that states a date, or a percentage surcharge.
     A stated start or end date becomes a timeline bound.
 
+    A paragraph about promotional pricing is kept without a readable date too. When the
+    vendor extends it "through the end of January" or "until further notice", dropping it
+    would look like the notice was removed, and its old end date would then be recorded.
+
     The key is the first 80 characters of the slug, so two notices can share it. The
     same text repeated is one notice. A different text gets "-2", "-3" in page order;
     before, the later one silently replaced the earlier."""
@@ -56,7 +62,7 @@ def notices(paragraphs):
         text = plain(paragraph)
         dated = re.search(DATE, text)
         surcharge = re.search(r"\d%", text) and re.search(r"\b(?:adds?|uplift|premium)\b", text)
-        if not dated and not surcharge:
+        if not dated and not surcharge and not PROMOTION_RE.search(text):
             continue
         start = re.search(rf"\b(?:Starting|shut down on) ({DATE})", text)
         end = re.search(rf"\b(?:ends|through|until) ({DATE})", text)

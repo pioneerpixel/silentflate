@@ -69,6 +69,32 @@ class ExportTest(unittest.TestCase):
         self.assertTrue(raw.endswith(b"}\n"))
         self.assertIn(b'\n  "as_of"', raw)
 
+    def test_page_status_is_published(self):
+        """A page that can no longer be read keeps its deadlines, so the file must say so
+        (SPEC 12.3)."""
+        h = self.h
+        ok = {"page_id": "demo", "vendor": "example", "source_url": PAGE_URL, "status": "OK",
+              "last_read_at": None}
+        h.run(page())                                     # 13:00
+        self.assertEqual(self.read("deadlines.json")["pages"], [ok])
+        path = h.config.export_dir / "deadlines.json"
+        clean = path.read_bytes()
+        h.run(page("no", status=403))                     # one failure is not published
+        self.assertEqual(path.read_bytes(), clean)
+        h.run(page(), hours=1)                            # 15:00
+        redesign = fixture("redesign.html")
+        h.run(page(redesign), page(redesign))
+        unread = {**ok, "status": "BROKEN", "last_read_at": "2026-12-20T15:00:00Z"}
+        self.assertEqual(self.read("deadlines.json")["pages"], [unread])
+        broken = path.read_bytes()
+        h.run(page(redesign))                             # still broken: the same bytes
+        self.assertEqual(path.read_bytes(), broken)
+        h.run(page())
+        self.assertEqual(path.read_bytes(), clean)
+        for _ in range(3):
+            h.run(page("no", status=403))
+        self.assertEqual(self.read("deadlines.json")["pages"][0]["status"], "DEGRADED")
+
     def test_tiers_in_changes_and_webhooks(self):
         h = self.h
         h.run(page())
@@ -331,6 +357,21 @@ class ExportTest(unittest.TestCase):
                          ("VALUE_CHANGED", "2027-01-01T00:00:00Z", None, None))
         self.assertEqual(rows[0]["before_snapshot_id"], edit[0]["before_snapshot_id"])
         self.assertEqual(deadline(), [("2027-01-01", NOTICE, None, "in_effect")])
+        self.assertEqual(verify(h.deps)[0], [])
+
+    def test_extended_promotion_does_not_end(self):
+        h = self.h
+        promo = ("NOTICE: For Model X for Law, Model Y for Law, and the Healthcare configurations "
+                 "listed here, promotional pricing is available at least through "
+                 "December 31, 2026.")
+        extended = promo.replace("at least through December 31, 2026", "until further notice")
+        h.run(page(with_notice(promo)))
+        h.run(page(with_notice(extended)), page(with_notice(extended)))
+        h.run(page(with_notice(extended)), hours=24 * 20)
+        self.assertEqual(
+            [(r["cause"], r["label"]) for r in h.rows(
+                "SELECT * FROM changes WHERE key LIKE 'notices/%'")],
+            [("page_edit", "VALUE_CHANGED")])
         self.assertEqual(verify(h.deps)[0], [])
 
     def test_reworded_notice_is_not_an_early_end(self):

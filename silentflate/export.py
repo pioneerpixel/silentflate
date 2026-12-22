@@ -13,7 +13,7 @@ from .canon import value_from_canonical
 from .clock import iso, parse_iso
 from .diff import numeric_direction
 from .model import boundary_dates, local_date, segment_on, zone
-from .records import carried_values, change_from_row, change_record
+from .records import carried_values, change_from_row, change_record, last_read_at
 from .textsafe import dumps
 
 FILES = ("changes.json", "deadlines.json")
@@ -148,9 +148,10 @@ def merge_items(current, recorded, keys):
                       and (item["key"] in keys or said(item) not in told)]
 
 
-def render_deadlines(items, as_of):
+def render_deadlines(items, as_of, pages=()):
     ordered = sorted(items, key=lambda i: (i["effective_date"], i["id"]))
-    return _render({"schema": "silentflate.deadlines/1", "as_of": as_of, "items": ordered})
+    return _render({"schema": "silentflate.deadlines/1", "as_of": as_of, "items": ordered,
+                    "pages": list(pages)})
 
 
 def render_changes(records, as_of):
@@ -169,6 +170,18 @@ def _schedule_records(db, page_id):
         (page_id,))
     return [(change_from_row(row), {"raw_sha256": row["after_raw_sha256"],
                                     "fetched_at": row["fetched_at"]}) for row in rows]
+
+
+def page_status(db, page):
+    """Whether the page can be read, or None before its first run. The status is the one
+    that was alerted (SPEC 11.4), so a single failed fetch does not change the file, and
+    `last_read_at` is null while the page is read, since it would change on every run."""
+    rows = db.query("SELECT alerted_status FROM page_state WHERE page_id = ?", (page.id,))
+    if not rows:
+        return None
+    status = rows[0]["alerted_status"] or "OK"
+    return {"page_id": page.id, "vendor": page.vendor, "source_url": page.url, "status": status,
+            "last_read_at": None if status == "OK" else last_read_at(db, page.id)}
 
 
 def _fetched_at(db, snapshot_id):
@@ -235,7 +248,8 @@ def build_files(db, pages, now, resolve=zone, sources=None, tiers=None):
     records = [record(row) for row in db.query("SELECT * FROM changes")]
     return {
         "changes.json": render_changes(records, as_of),
-        "deadlines.json": render_deadlines(items, as_of),
+        "deadlines.json": render_deadlines(
+            items, as_of, filter(None, (page_status(db, page) for page in pages))),
     }
 
 
