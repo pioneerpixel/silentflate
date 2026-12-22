@@ -42,4 +42,5 @@ when one differs from what the baseline timelines predict:
 
 On Windows use `.venv\Scripts\python`. The tests use no network. To also run the
 optional tests against saved real pages, set `SILENTFLATE_REAL_FIXTURES` to a folder
-whose subfolders each hold `body.html`.
+whose subfolders each hold `body.html`. `SILENTFLATE_ARCHIVE_FIXTURE` does the same for
+a page saved both directly and from the Internet Archive (SPEC section 16).

@@ -123,16 +123,23 @@ CREATE TABLE IF NOT EXISTS outbox (
   state           TEXT NOT NULL CHECK (state IN ('HELD', 'PENDING', 'DELIVERED', 'DEAD'))
 ) STRICT;
 
-CREATE TABLE IF NOT EXISTS archive_requests (
-  change_id    TEXT PRIMARY KEY REFERENCES changes (change_id),
-  url          TEXT NOT NULL,
-  job_id       TEXT,
-  state        TEXT NOT NULL CHECK (state IN ('PENDING', 'SUCCESS', 'FAILED', 'GAVE_UP')),
-  requested_at TEXT NOT NULL,
-  checked_at   TEXT,
-  runs_checked INTEGER NOT NULL DEFAULT 0,
-  archive_url  TEXT,
-  error        TEXT
+-- One public capture per snapshot (SPEC section 12.2). Databases made before this table
+-- keep an archive_requests table that nothing reads or writes any more.
+CREATE TABLE IF NOT EXISTS captures (
+  snapshot_id     TEXT PRIMARY KEY REFERENCES snapshots (snapshot_id),
+  page_id         TEXT NOT NULL REFERENCES pages (page_id),
+  state           TEXT NOT NULL CHECK (state IN ('WAITING', 'LINKED', 'COVERED', 'GAVE_UP')),
+  attempts        INTEGER NOT NULL,
+  saves           INTEGER NOT NULL,
+  next_attempt_at TEXT,
+  checked_at      TEXT NOT NULL,
+  error           TEXT,
+  rejected_json   TEXT NOT NULL,
+  archive_url     TEXT,
+  captured_at     TEXT,
+  content_type    TEXT,
+  raw_sha256      TEXT,
+  differs_json    TEXT
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS robots_cache (

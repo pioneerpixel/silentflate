@@ -7,7 +7,7 @@ import sys
 from urllib.parse import urlsplit
 
 from . import config as config_module
-from . import notify, pipeline
+from . import archive, notify, pipeline
 from .clock import SystemClock, SystemSleeper, parse_iso
 from .db import Database
 from .export import GitPublisher, PublishError, run_export
@@ -121,6 +121,9 @@ def _status(deps, args):
             print(f"  open incident: {kind} ({since})")
     counts = notify.counts(deps.db)
     print(f"outbox: held {counts['HELD']}, pending {counts['PENDING']}, dead {counts['DEAD']}")
+    copies = archive.counts(deps.db)
+    print(f"public copies: linked {copies['LINKED']}, waiting {copies['WAITING']}, "
+          f"gave up {copies['GAVE_UP']}")
     return EXIT_OK
 
 

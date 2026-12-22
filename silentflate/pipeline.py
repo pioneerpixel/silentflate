@@ -192,7 +192,6 @@ class PageRun:
         self.attempts = []
         self.statements = []   # written after the fetch rows
         self.eval_time = None
-        self.archive_ids = []
         self.rules = None
         self.rederived_from = None   # the old extractor version, after a successful _rederive
         self.rederive_error = None   # why _rederive failed, for the fallback's incident
@@ -583,7 +582,6 @@ class PageRun:
                 identity, self.page.id, self.page.vendor, key, label, "page_edit",
                 stamp, stamp, before, after, base.snapshot_id, snapshot_id,
                 base.raw_sha256, first.raw_sha256))
-            self.archive_ids.append(identity)
         self._accept(second if second.kind == "ok" else first)
         self.healthy()
 
@@ -681,7 +679,6 @@ def _retry_after(result, now):
 
 
 def process_page(deps, run_id, page, fetch=True):
-    """Returns the ids of this run's page_edit changes."""
     work = PageRun(deps, run_id, page)
     try:
         if fetch:
@@ -690,7 +687,6 @@ def process_page(deps, run_id, page, fetch=True):
     except Exception:
         PageRun(deps, run_id, page).commit()   # schedule events do not depend on the fetch
         raise
-    return work.archive_ids
 
 
 # -- the run -----------------------------------------------------------------
@@ -797,23 +793,17 @@ def run(deps, watch_only=False, page_id=None, publish=True):
             return _lock_held(deps)
         run_id = start_run(deps, "watch" if watch_only else "full")
         pages = [p for p in config.pages if page_id in (None, p.id)]
-        results, captures = [], []
+        results = []
 
         for page in pages:
             def one(page=page):
                 register_page(deps.db, page)
                 wanted = not watch_only or in_watch_window(deps, page.id, deps.clock.now())
-                ids = process_page(deps, run_id, page, fetch=wanted)
-                if ids:
-                    captures.append((page.url, ids))
+                process_page(deps, run_id, page, fetch=wanted)
             results.append(_step(f"page {page.id}", one))
 
-        if config.archive_enabled:
-            for url, ids in captures:
-                _step("archive request", lambda: archive.request_capture(
-                    deps.db, deps.clock, deps.poster, url, ids, deps.env))
-            _step("archive status", lambda: archive.poll(
-                deps.db, deps.clock, deps.sleeper, deps.fetcher, deps.env))
+        if config.archive_enabled:   # before delivery, so that messages can carry the link
+            _step("archive", lambda: archive.run_pass(deps, pages))
         results.append(_step("webhook delivery", lambda: send_outbox(deps)))
         results.append(_step("export", lambda: run_export(
             deps.db, config, deps.clock, deps.publisher,
@@ -865,7 +855,7 @@ def verify(deps, page_id=None):
                                                     edits[row["page_id"]])]
         except Exception as exc:
             problems.append(f"{name}: {type(exc).__name__}: {exc}")
-    return problems, notes
+    return problems + archive.verify(deps, page_id), notes
 
 
 def _verify_snapshot(deps, page, row, name, problems, notes, snapshots):

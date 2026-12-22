@@ -26,7 +26,7 @@ class DbTest(unittest.TestCase):
         tables = {r["name"]: r["sql"] for r in self.db.query(
             "SELECT name, sql FROM sqlite_master WHERE type = 'table'")}
         for name in ("meta", "runs", "pages", "page_state", "fetches", "snapshots",
-                     "snapshot_values", "changes", "incidents", "outbox", "archive_requests",
+                     "snapshot_values", "changes", "incidents", "outbox", "captures",
                      "robots_cache"):
             self.assertIn("STRICT", tables[name], name)
         self.assertIn("fts5", tables["changes_fts"])

@@ -5,8 +5,8 @@ second review: extractor updates re-derive the baseline (§6.2), `close_timeline
 the first failure (§12.1), and deadlines kept after a vendor tidies (§12.3). After the third review, a version bump
 can accept renamed keys despite the mass-removal guard (§6.2 step 3). After the ninth review, labels compare against
 the timeline in force, and rule 3a also covers early ends and tidies that change later dates (§10.2). After the
-eleventh review, exports and schedule messages say when a page can no longer be read (§12.1, §12.3), and a long
-DEGRADED page exits 1 (§13).
+eleventh review, exports and schedule messages say when a page can no longer be read (§12.1, §12.3), a long DEGRADED
+page exits 1 (§13), and public copies are looked up, requested without an account and checked by value (§12.2).
 
 silentflate watches a small set of vendor pages and detects changes in specific values: prices, limits and dates. For each
 change it keeps a verifiable before/after record and sends a notification. It also exports static JSON files for a static
@@ -81,7 +81,7 @@ silentflate/            core package (python -m silentflate)
   db.py                 SQLite adapter, schema, D1-safe batch writes (§9.2)
   pipeline.py           per-page run, guards, confirmation, commit (§11)
   notify.py             Standard Webhooks signing, outbox delivery (§12.1)
-  archive.py            Save Page Now client (§12.2)
+  archive.py            Internet Archive captures (§12.2)
   export.py             deterministic JSON export + git publish (§12.3)
 extractors/             one rule file per page (later stage)
 tests/                  unittest suites; fixtures/ holds small synthetic HTML (§16)
@@ -370,7 +370,7 @@ Tables (columns abridged; the full DDL goes in `silentflate/schema.sql`):
 | `changes_fts` | FTS5 over vendor, page_id, key, value label, change label, before text, after text; written in the same batch as `changes` |
 | `incidents` | incident_id, page_id, kind, at, detail_json, fetch_id |
 | `outbox` | msg_id, event_type, payload, created_at, attempts, next_attempt_at, last_status, state (`HELD`/`PENDING`/`DELIVERED`/`DEAD`) |
-| `archive_requests` | change_id, url, job_id, state, requested_at, checked_at, archive_url, error |
+| `captures` | snapshot_id, page_id, state (`WAITING`/`LINKED`/`COVERED`/`GAVE_UP`), attempts, saves, next_attempt_at, checked_at, error, rejected_json, archive_url, captured_at, content_type, raw_sha256, differs_json |
 | `robots_cache` | host, fetched_at, status, body |
 | `meta` | key, value; holds `schema_version` |
 
@@ -573,19 +573,47 @@ like hundreds of `VALUE_REMOVED` records.
 
 ### 12.2 Internet Archive (best effort, never blocking)
 
-- Triggered only for confirmed `page_edit` changes: at most one request per page per run.
-- Never on a schedule, never on unchanged pages.
-- Request: `POST https://web.archive.org/save` with `url`, `skip_first_archive=1` and `if_not_archived_within=10m`, and
-  the same User-Agent (archive.org asks bots for a descriptive name and version).
-- Anonymous by default. Optional S3-style keys from `SILENTFLATE_IA_ACCESS` and `SILENTFLATE_IA_SECRET`
-  (`Authorization: LOW key:secret`).
-- Polling: `GET /save/status/<job_id>` up to 3 times, 10 s apart, inside the run. If still pending, the next run checks
-  again, giving up after 3 runs.
-- On success, `archive_url` is set on the change and appears in exports.
-- Any failure, including a 429 or the anonymous route being refused, is recorded in `archive_requests` and nothing else
-  happens.
-- Basis: the only primary document (the 2023 SPN2 draft) gives 4 captures/min anonymous and at most 10 captures per URL
-  per day; this design stays far under both.
+`archive_url` is a public copy of the page that states the value, so that a reader need not trust this pipeline.
+
+**What gets a copy.** The unit is the snapshot, since one copy shows all its values. A snapshot needs one while a
+`page_edit` change it brought, or a value in it that has dates, has no link yet. When none is left, it is `COVERED`.
+
+**One attempt.** Each run makes at most one per page, for the newest snapshot that is due, before messages are sent:
+1. List the existing captures (`/cdx/search/cdx`) made between the last fetch that still read as before and the next
+   snapshot (or now). A page's first fetch has no earlier one; there the list starts 24 h before it.
+2. Read up to 3 of them, nearest to the fetch first and later ones before earlier ones, as the archive stored them
+   (`/web/<timestamp>id_/<url>`, without the archive's own markup).
+3. If none fits, ask for a new one: `GET /save/<url>`. Only when a value changed (never for a first snapshot or a
+   deadline alone), only while the page is `OK` and still states the snapshot's values, and at most 3 times per
+   snapshot. The reply may name a capture from before the edit, so it is checked like any other.
+
+**Proof.** A link is stored only when the page's own rule file reads, from the capture, the same value (leaf hash, §8)
+for every change and deadline that still needs one; a removed value must be absent. The bytes never have to match: a
+page built by JavaScript differs on every fetch. A capture that states anything else is not read again. The capture's
+body goes to the raw store, and `verify` checks it again. `differs_json` lists the snapshot's other values that it does
+not state, and those get no link from it.
+
+**Which link a value gets**: the earliest linked capture that states it.
+- A `page_edit` change: only one made after the last fetch that still read as before, so that a value changed back is
+  not proven by a copy from before the first change. A removal: only the capture of its own snapshot.
+- A `schedule` change: the copy of the page that announced it.
+- A deadline: any copy that states its timeline; one from an early tidy (§10.3) cites the copy that showed the old line.
+
+A link found later is added to the record, the exports, and the change's message if no attempt to send it was made.
+A message that was sent is never rewritten.
+
+**Limits and failures.**
+- No account and no keys. Every request follows the archive's robots.txt and carries the usual User-Agent, with 5 s
+  between two requests. A page that its own robots.txt forbids is not read through its copies either (§2.4).
+- The first network error, 429 or 5xx ends the requests of the run. An unsuccessful attempt is repeated after 1, 3, 8,
+  24, 48 and 96 h (longer if `Retry-After` says so, up to 24 h), and then the snapshot is `GAVE_UP`.
+- No failure here fails a run or changes its exit code. `silentflate status` shows the counts.
+
+**Basis.** The archive's Save Page Now document (read in December 2026) says that a capture needs an account, but also
+gives limits for anonymous use (3 per minute, 200 per day) and 5 or 10 captures per URL per day. In practice the
+documented `POST /save` answers 401 without keys, while a plain `GET /save/<url>` without an account made a capture on
+2026-12-21. The design stays far under all of those limits, and existing captures come first because the archive may
+close this route.
 
 ### 12.3 Export for the static deadline site
 
@@ -621,7 +649,8 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
     "before": "0.75", "after": "1.5", "direction": "increase",
     "effective_date": "2027-01-01", "tz": null, "boundary_basis": "UTC",
     "status": "upcoming",
-    "evidence": {"raw_sha256": "…", "fetched_at": "…", "archive_url": null},
+    "evidence": {"raw_sha256": "…", "fetched_at": "…",
+                 "archive_url": "https://web.archive.org/web/20261221101313/https://aistudio.google.com/…"},
     "tiers": {"service": "standard", "plan": "paid"},
     "source": {"url": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash",
                "heading": "Gemini 3.8 Flash, standard",
@@ -637,6 +666,8 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
 
 - `status` is `upcoming` or `in_effect`.
 - `direction` is `increase`, `decrease` or null.
+- `archive_url` is a public copy that states the value (§12.2), or null while there is none. A copy found later does not
+  move `as_of`.
 - `pages` says, per configured page, whether it can still be read, so that a site can warn that the page's items may be
   out of date. `status` is the alerted status (§11.4): `DEGRADED` only after 3 runs, so one failed fetch publishes
   nothing. `last_read_at` is as in §12.1, and null while the status is `OK`, since it would otherwise change the file on
@@ -678,11 +709,11 @@ branch. The site rebuilds through its own push-triggered build.
 | command | does |
 |---|---|
 | `run [--watch-only] [--page ID] [--no-publish]` | the pipeline (§11) |
-| `status` | per-page state, last fetch, baseline age (from the baseline body's fetch time) with the snapshot's reason and time, open incidents, outbox counts |
+| `status` | per-page state, last fetch, baseline age (from the baseline body's fetch time) with the snapshot's reason and time, open incidents, outbox counts, public copies (§12.2) |
 | `search <query>` | FTS5 search over changes |
 | `replay (--since ISO \| --change ID)` | re-send webhooks |
 | `export [--no-publish]` | rebuild the export files, and optionally publish |
-| `verify [--page ID]` | re-extract stored raw bodies, re-check every leaf and root hash, and confirm each change's before/after against its snapshots, and each schedule change's segments, `effective_at` and before snapshot against the timeline in force (§10.3) |
+| `verify [--page ID]` | re-extract stored raw bodies, re-check every leaf and root hash, and confirm each change's before/after against its snapshots, and each schedule change's segments, `effective_at` and before snapshot against the timeline in force (§10.3), and each public copy and `archive_url` against the values they prove (§12.2) |
 | `robots-check <url>` | show the matching group and rule for a URL |
 
 Exit codes:
@@ -758,7 +789,8 @@ the research: partly portable, and only the adapters change. This stage builds n
   - an error page.
 
   Real vendor pages are not committed to this public repository. Tests that use them read from the folder named by
-  the environment variable `SILENTFLATE_REAL_FIXTURES` and skip when it is unset.
+  the environment variable `SILENTFLATE_REAL_FIXTURES` and skip when it is unset. `SILENTFLATE_ARCHIVE_FIXTURE` does
+  the same for a page saved both directly (`local/`) and from the Internet Archive (`captures/`).
 - One throwaway extractor, `tests/demo_extractor.py`, exercises the rule-file contract against the synthetic fixtures.
   The real extractors come later.
 - Every requirement has a test that proves it.

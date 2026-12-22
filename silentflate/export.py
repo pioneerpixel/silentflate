@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 from urllib.parse import quote
 
+from .archive import value_links
 from .canon import value_from_canonical
 from .clock import iso, parse_iso
 from .diff import numeric_direction
@@ -117,7 +118,7 @@ def deadline_items(page, values, evidence, archive_urls, now, resolve=zone, foun
     return items
 
 
-def record_items(page, records, archive_urls, now, resolve=zone, found=None, tiers=None):
+def record_items(page, records, now, resolve=zone, found=None, tiers=None):
     """Items for boundaries already crossed, from `cause: schedule` changes, so that a
     deadline stays after the vendor removes the old line. `records` is [(Change,
     evidence)], oldest first."""
@@ -128,8 +129,7 @@ def record_items(page, records, archive_urls, now, resolve=zone, found=None, tie
         if day < _oldest(value, now, resolve)[1]:
             continue
         item = _item(page, value, day, change.before_segment, change.after_segment,
-                     "in_effect", {**evidence, "archive_url": archive_urls.get(change.key)},
-                     found, tiers)
+                     "in_effect", {**evidence, "archive_url": change.archive_url}, found, tiers)
         items[item["id"]] = item
     return list(items.values())
 
@@ -214,11 +214,7 @@ def build_files(db, pages, now, resolve=zone, sources=None, tiers=None):
                 "SELECT key, canonical, label FROM snapshot_values "
                 "WHERE snapshot_id = ? AND masked = 0 ORDER BY key", (base[0]["snapshot_id"],))
         }
-        archived = {
-            row["key"]: row["archive_url"] for row in db.query(
-                "SELECT key, archive_url FROM changes WHERE page_id = ? AND cause = 'page_edit' "
-                "AND archive_url IS NOT NULL ORDER BY detected_at, change_id", (page.id,))
-        }
+        archived = value_links(db, page.id, values)
         evidence = {"raw_sha256": base[0]["raw_sha256"], "fetched_at": base[0]["requested_at"]}
         found = sources(page) if sources else {}
         carried = carried_values(db, page.id, values, resolve)
@@ -228,7 +224,8 @@ def build_files(db, pages, now, resolve=zone, sources=None, tiers=None):
             # An early tidy (SPEC 10.3): the deadline it pulled forward, and any before it,
             # cite the snapshot that stated them.
             stated = {"raw_sha256": held.raw_sha256,
-                      "fetched_at": _fetched_at(db, held.snapshot_id)}
+                      "fetched_at": _fetched_at(db, held.snapshot_id),
+                      "archive_url": value_links(db, page.id, {key: held.source}).get(key)}
             current += [
                 {**item, "evidence": {**item["evidence"], **stated}}
                 if item["effective_date"] <= held.day else item
@@ -236,8 +233,7 @@ def build_files(db, pages, now, resolve=zone, sources=None, tiers=None):
                                            resolve, found, tiers)]
         items += merge_items(
             current,
-            record_items(page, _schedule_records(db, page.id), archived, now, resolve, found,
-                         tiers),
+            record_items(page, _schedule_records(db, page.id), now, resolve, found, tiers),
             values.keys())
     by_id = {page.id: page for page in pages}
 
