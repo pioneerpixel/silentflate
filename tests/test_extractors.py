@@ -80,6 +80,27 @@ class GoogleTest(unittest.TestCase):
             if not key.startswith("notices/"):
                 self.assertTrue(any(key.startswith(p + "/") for p in found), key)
 
+    def test_markdown_line_breaks_are_not_text(self):
+        """A backslash at the end of a line is Markdown for a line break. It belongs neither
+        in the previews nor in the values; a backslash inside a line is text."""
+        broken = GOOGLE.replace("2026.\n", "2026. \\\n").replace("200k tokens\n", "200k tokens\\\n") \
+            .replace("Free of charge", "Free \\\nof charge").replace("Output price<", "Output\\\nprice<")
+        self.assertEqual(broken.count("\\\n"), 5)
+        plain, broken = (f"<pre>{escape(text)}</pre>" for text in (GOOGLE, broken))
+        self.assertEqual(run(google_pricing, broken), run(google_pricing, plain))
+        found = google_pricing.sources(broken)
+        self.assertNotIn("\\", json.dumps(found, ensure_ascii=False))
+        self.assertEqual(found["model-one/batch/input-price"],
+                         google_pricing.sources(plain)["model-one/batch/input-price"])
+        kept = google_pricing.sources(plain.replace("Not available", "Free\\Paid"))
+        self.assertEqual(kept["model-one/batch/input-price"]["cells"][1][1], ["Free\\Paid"])
+        # Running prose is stored whole, so there the mark would become part of the value.
+        tools = "<pre>" + escape(GOOGLE.replace("Input price", "Grounding with Search")
+                                 .replace("2026.\n", "2026. \\\n")) + "</pre>"
+        self.assertEqual(timeline(run(google_pricing, tools),
+                                  "model-one/batch/grounding-with-search/paid/terms"),
+                         [Segment("$0.75 through December 31, 2026. $1.50 starting January 1, 2027.")])
+
     def test_tiers(self):
         self.assertEqual(google_pricing.tiers("model-one/batch/input-price/paid/price"),
                          {"service": "batch", "plan": "paid"})

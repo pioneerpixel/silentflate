@@ -676,11 +676,12 @@ moment a vendor tidies the old line after the date passes (§10.3), which is exa
 - `source` says where the value is stated, so the site can preview it and link to it. A rule file may define
   `sources(body)`, which returns `{key prefix: {"anchor", "heading", "cells"}}` for the page; the export runs it on the
   baseline's own raw body, and the longest prefix of the key picks the row. `url` is the page URL plus `#anchor`;
-  `cells` are `[column header, [lines]]` pairs as the page states them. Without a row, a `text` value links with a
-  text fragment (`#:~:text=` and its first words), so the browser highlights the notice; anything else links to the
-  page. The fragment stops at a `; ` (rule files put it for a line break) and before a quote mark, since those are not
-  on the page as stored. `sources` is display only: it is not part of any Value, hash or verify check. If it fails, the
-  item keeps the plain page URL; a malformed row is left out with a warning, and the others stand.
+  `cells` are `[column header, [lines]]` pairs as the page states them, without Markdown's line-break marks. Without a
+  row, a `text` value links with a text fragment (`#:~:text=` and its first words), so the browser highlights the
+  notice; anything else links to the page. The fragment stops at a `; ` (rule files put it for a line break) and before
+  a quote mark, since those are not on the page as stored. `sources` is display only: it is not part of any Value, hash
+  or verify check. If it fails, the item keeps the plain page URL; a malformed row is left out with a warning, and the
+  others stand.
 
 `changes.json`: the full change history, `{"schema": "silentflate.changes/1", "as_of", "changes": [...]}`, sorted by
 (`detected_at`, `change_id`). Each entry is a change record, with `before` and `after` as Values and an `evidence`

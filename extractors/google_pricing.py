@@ -71,7 +71,9 @@ def _layout(before, markup):
     """(header, tier, rows) of a price table, or None for any other table."""
     # Source line breaks separate the prices inside a cell.
     (rows,) = tables(markup.replace("\n", "<br>"))
-    rows = [[cell.strip() for cell in row] for row in rows]
+    # A backslash at the end of a line is Markdown for a line break, not text.
+    rows = [["\n".join(line.rstrip().rstrip("\\").rstrip() for line in cell.split("\n")).strip()
+             for cell in row] for row in rows]
     header = [" ".join(cell.split()) for cell in rows[0]]
     if len(header) != 3 or header[1] != "Free Tier" or not header[2].startswith("Paid Tier"):
         if "$" in markup:
@@ -144,8 +146,7 @@ def _terms(key, label, cell, default):
 
 def _cell(key, label, cell, default):
     """One value per price; lines that differ only in date and amount form a timeline."""
-    lines = [part.strip().rstrip("\\").strip()
-             for line in cell.split("\n")
+    lines = [part.strip() for line in cell.split("\n")
              for part in re.split(r"(?<=\d{4}\.)\s+(?=\$)", line)]
     lines = [plain(line) for line in lines if line.strip()]
     if not any(PRICE_RE.search(line) for line in lines):
