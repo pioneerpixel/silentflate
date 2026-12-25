@@ -98,6 +98,75 @@ class ExportTest(unittest.TestCase):
             h.run(page("no", status=403))
         self.assertEqual(self.read("deadlines.json")["pages"][0]["status"], "DEGRADED")
 
+    def test_status_file(self):
+        """When each page was last read, so that a quiet week does not look like a box that has
+        stopped (SPEC 12.3). It goes out with every change, and else every 6 hours."""
+        h = Harness(self, export={"git": {"enabled": True, "repo_path": "unused"}})
+        self.h, path = h, h.config.export_dir / "status.json"
+        demo = {"page_id": "demo", "vendor": "example", "source_url": PAGE_URL, "status": "OK"}
+
+        def status(written_at, last_read_at, **changed):
+            return {"schema": "silentflate.status/1", "written_at": written_at,
+                    "pages": [{**demo, "last_read_at": last_read_at, **changed}]}
+
+        h.run(page())                                     # 13:00, the baseline
+        first = status("2026-12-20T13:00:00Z", "2026-12-20T13:00:00Z")
+        self.assertEqual(self.read("status.json"), first)
+        data = self.read("deadlines.json")
+        for _ in range(5):                                # 18:00: read, but not reported yet
+            h.run(page())
+        self.assertEqual((self.read("status.json"), len(h.publisher.published)), (first, 1))
+        h.run(page())                                     # 19:00
+        self.assertEqual(self.read("status.json"),
+                         status("2026-12-20T19:00:00Z", "2026-12-20T19:00:00Z"))
+        self.assertEqual(self.read("deadlines.json"), data)      # as_of stands still
+        self.assertEqual(len(h.publisher.published), 2)
+        self.assertEqual(h.publisher.published[-1]["status.json"], path.read_bytes())
+
+        # A change takes the new time with it, and the 6 hours start again.
+        h.run(page(DEARER), page(DEARER))                 # 20:00
+        self.assertEqual(self.read("status.json")["written_at"], "2026-12-20T20:00:00Z")
+        for _ in range(5):
+            h.run(page(DEARER))
+        self.assertEqual(len(h.publisher.published), 3)
+
+        # A run that reads nothing does not move the time of the last read.
+        h.run(page("no", status=403))                     # 02:00
+        self.assertEqual(self.read("status.json"),
+                         status("2026-12-21T02:00:00Z", "2026-12-21T01:00:00Z"))
+        self.assertEqual(len(h.publisher.published), 4)
+
+        # A report that did not get out goes out as it was: with a new time, each run of an
+        # outage would leave one more commit in the clone.
+        h.clock.advance(hours=5)
+        h.publisher.failures += [PublishError("down")] * 2
+        with self.assertLogs("silentflate", "ERROR"):
+            self.assertEqual(h.run(page(DEARER)), 1)      # 08:00
+            self.assertEqual(h.run(page(DEARER)), 1)
+        self.assertEqual(h.run(page(DEARER)), 0)          # 10:00
+        self.assertEqual(len(h.publisher.published), 5)
+        self.assertEqual(json.loads(h.publisher.published[-1]["status.json"]),
+                         status("2026-12-21T08:00:00Z", "2026-12-21T08:00:00Z"))
+
+        # A file that is damaged, or from a clock that was ahead, is written again.
+        for content in (b"{", b"[]", b'{"written_at": 5}',
+                        b'{"written_at": "2027-06-01T00:00:00Z"}'):
+            path.write_bytes(content)
+            h.run(page(DEARER))
+            self.assertEqual(self.read("status.json")["schema"], "silentflate.status/1", content)
+
+    def test_status_file_of_a_paused_page(self):
+        """Its time stands still, while the report as such goes on."""
+        h = self.h
+        h.run(page())                                     # 13:00
+        paused = dataclasses.replace(h.config.pages[0], state="paused")
+        h.deps.config = self.h.config = dataclasses.replace(h.config, pages=(paused,))
+        h.run(hours=48)
+        report = self.read("status.json")
+        self.assertEqual(report["written_at"], "2026-12-22T13:00:00Z")
+        self.assertEqual([(p["status"], p["last_read_at"]) for p in report["pages"]],
+                         [("PAUSED", "2026-12-20T13:00:00Z")])
+
     def test_tiers_in_changes_and_webhooks(self):
         h = self.h
         h.run(page())
@@ -798,7 +867,7 @@ class ExportTest(unittest.TestCase):
 
         def files():
             return [(f.name, f.read_bytes(), f.stat().st_mtime_ns)
-                    for f in sorted(h.config.export_dir.iterdir())]
+                    for f in sorted(h.config.export_dir.iterdir()) if f.name != "status.json"]
 
         before = files()
         h.run(page(DEARER), hours=30)
@@ -834,7 +903,7 @@ class ExportTest(unittest.TestCase):
             file.unlink()
         (h.config.data_dir / "publish.pending").unlink()
         with mock.patch("silentflate.export.os.replace", killed):
-            for _ in range(2):     # after the first file, then after the second
+            for _ in range(3):     # after the first file, the second, the third
                 with self.assertRaises(KeyboardInterrupt):
                     self.export(h.publisher)
         self.assertEqual(h.publisher.published, [])
@@ -867,10 +936,10 @@ class ExportTest(unittest.TestCase):
         publisher = GitPublisher(clone, "data/silentflate", "main",
                                  "silentflate <silentflate@localhost>")
 
-        def files(*ids):
+        def files(*ids):         # each set has its own status, as in a run
             changes = [{"change_id": i, "label": "do not quote"} for i in ids]
             return {"changes.json": json.dumps({"changes": changes}).encode(),
-                    "deadlines.json": b"{}\n"}
+                    "deadlines.json": b"{}\n", "status.json": b"%d\n" % len(ids)}
 
         publisher.publish(files("a", "b"))
         self.assertEqual(git(remote, "log", "-1", "--format=%B|%an <%ae>", "main"),
@@ -878,7 +947,8 @@ class ExportTest(unittest.TestCase):
                          "|silentflate <silentflate@localhost>")
         self.assertEqual(
             git(remote, "show", "--name-only", "--format=", "main").split(),
-            ["data/silentflate/changes.json", "data/silentflate/deadlines.json"])
+            ["data/silentflate/changes.json", "data/silentflate/deadlines.json",
+             "data/silentflate/status.json"])
         publisher.publish(files("a", "b"))           # idempotent
         self.assertEqual(git(remote, "rev-list", "--count", "main"), "2")
 

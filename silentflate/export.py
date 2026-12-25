@@ -19,8 +19,10 @@ from .model import boundary_dates, effective_value, local_date, segment_on, zone
 from .records import carried_values, change_from_row, change_record, last_read_at
 from .textsafe import dumps
 
-FILES = ("changes.json", "deadlines.json")
+STATUS = "status.json"
+FILES = ("changes.json", "deadlines.json", STATUS)
 WINDOW_DAYS = 90
+STATUS_EVERY = timedelta(hours=6)   # each report is a commit and a build of the site
 FRAGMENT_WORDS = 8   # words of a notice quoted in a text-fragment link
 
 
@@ -196,6 +198,11 @@ def render_changes(records, as_of, credits=None):
                     "credits": credits or {}})
 
 
+def render_status(pages, now):
+    return _render({"schema": "silentflate.status/1", "written_at": iso(now),
+                    "pages": list(pages)})
+
+
 # -- reading the database ----------------------------------------------------
 
 def _schedule_records(db, page_id):
@@ -319,6 +326,17 @@ def build_files(db, pages, now, resolve=zone, sources=None, tiers=None, listed=N
     }
 
 
+def _stored_status(export_dir, now):
+    """The status file as it is, or None when a new one is due: it is missing, damaged, old,
+    or from a clock that was ahead."""
+    try:
+        data = (Path(export_dir) / STATUS).read_bytes()
+        age = now - parse_iso(json.loads(data)["written_at"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return data if timedelta(0) <= age < STATUS_EVERY else None
+
+
 def changed_files(export_dir, files):
     """The names whose bytes differ from the file on disk."""
     def same(target, data):
@@ -347,7 +365,7 @@ def _change_ids(data):
 
 
 class GitPublisher:
-    """Commits the two export files into a local clone and pushes. Never forces."""
+    """Commits the export files into a local clone and pushes. Never forces."""
 
     def __init__(self, repo_path, target_dir, branch, author):
         self.repo = Path(repo_path)
@@ -414,15 +432,23 @@ class GitPublisher:
 
 def run_export(db, config, clock, publisher, publish=True, resolve=zone, sources=None,
                tiers=None, credits=None):
-    """Write the files; publish while a change has not yet reached the site repo."""
-    pages, listed, known = _all_pages(db, config, clock.now())
-    files = build_files(db, pages, clock.now(), resolve, sources, tiers, listed, known, credits)
+    """Write the files; publish while a change has not yet reached the site repo. The status
+    file moves with time, so it is made anew only with a change or when it is due."""
+    now = clock.now()
+    pages, listed, known = _all_pages(db, config, now)
+    files = build_files(db, pages, now, resolve, sources, tiers, listed, known, credits)
+    report = _stored_status(config.export_dir, now)
+    if report is None or changed_files(config.export_dir, files):
+        report = render_status(
+            [{**status, "last_read_at": last_read_at(db, page.id)}
+             for page in listed if (status := page_status(db, page))], now)
+    files[STATUS] = report
     changed = changed_files(config.export_dir, files)
     marker = Path(config.data_dir) / "publish.pending"
     if changed:
         # The marker first: a run killed in between is then published by the next one.
         marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(iso(clock.now()), encoding="ascii")
+        marker.write_text(iso(now), encoding="ascii")
         write_files(config.export_dir, {name: files[name] for name in changed})
     if publish and publisher and marker.exists():
         publisher.publish(files)

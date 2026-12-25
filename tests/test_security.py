@@ -64,7 +64,8 @@ class SecurityTest(unittest.TestCase):
 
         # The publisher receives the files only; commit messages are built from counts
         # (see test_export.test_git_publish).
-        self.assertEqual(set(h.publisher.published[-1]), {"changes.json", "deadlines.json"})
+        self.assertEqual(set(h.publisher.published[-1]), {"changes.json", "deadlines.json",
+                                                          "status.json"})
 
         # Terminal output of search.
         toml = h.dir / "s.toml"

@@ -208,6 +208,9 @@ class FeedTest(unittest.TestCase):
         self.assertEqual(self.h.events(), ["source.broken"])
         self.assertEqual([p["page_id"] for p in self.file("deadlines.json")["pages"]],
                          ["blog", "blog.1"])
+        self.assertEqual([(p["page_id"], bool(p["last_read_at"]))      # the post never was
+                          for p in self.file("status.json")["pages"]],
+                         [("blog", True), ("blog.1", False)])
         self.run_()
         self.assertEqual(self.fetched, [])                        # not every hour
         self.run_(hours=6)

@@ -1,6 +1,6 @@
 # silentflate: specification
 
-Status: v1.3, 2026-12-22. Scope: the core pipeline; the rule files are in `extractors/`. v1.1, 2026-12-20, adds, after the
+Status: v1.4, 2026-12-25. Scope: the core pipeline; the rule files are in `extractors/`. v1.1, 2026-12-20, adds, after the
 second review: extractor updates re-derive the baseline (§6.2), `close_timeline` (§6.3), a delivery pass that stops on
 the first failure (§12.1), and deadlines kept after a vendor tidies (§12.3). After the third review, a version bump
 can accept renamed keys despite the mass-removal guard (§6.2 step 3). After the ninth review, labels compare against
@@ -9,7 +9,7 @@ eleventh review, exports and schedule messages say when a page can no longer be 
 page exits 1 (§13), and public copies are looked up, requested without an account and checked by value (§12.2).
 v1.2, 2026-12-21, adds feeds: blogs whose posts are found through a list (§7.5). v1.3, 2026-12-22, adds sources that are
 paused or awaiting permission (§14), the postponement in rule 3a (§10.2), the credits of a page (§12.3) and alerts by
-GitHub issues (§12.3).
+GitHub issues (§12.3). v1.4, 2026-12-25, adds `status.json`, which says when each page was last read (§12.3).
 
 silentflate watches a small set of vendor pages and detects changes in specific values: prices, limits and dates. For each
 change it keeps a verifiable before/after record and sends a notification. It also exports static JSON files for a static
@@ -714,8 +714,9 @@ close this route.
 
 ### 12.3 Export for the static deadline site
 
-After every run, `export.py` renders two files into `export/`. A file is rewritten only when its bytes change. Each is
-UTF-8 JSON with sorted keys, 2-space indent, a trailing newline and a stable order. `as_of` is the time of the latest
+After every run, `export.py` renders two files into `export/`, `deadlines.json` and `changes.json`. A file is rewritten only when its bytes change. Each is
+UTF-8 JSON with sorted keys, 2-space indent, a trailing newline and a stable order. A third one, `status.json`, moves with
+time and is described last. `as_of` is the time of the latest
 data change, **not** the run time, so unchanged runs produce byte-identical files. "Data change" means the latest
 snapshot `created_at` or change `detected_at`. So a version bump moves `as_of` (and gives the site a commit with
 0 new changes) even when no value changed, and going back to an earlier version string does not move it (§9.2).
@@ -797,15 +798,37 @@ exactly when it is in effect.
 (`detected_at`, `change_id`). Each entry is a change record, with `before` and `after` as Values and an `evidence`
 object.
 
-**Publishing (decided: commit to the site repo).** A change to either file is noted in `publish.pending` before the
+`status.json`: when each page was last read, so that a quiet week does not look like a box that has stopped:
+
+```json
+{
+  "schema": "silentflate.status/1",
+  "written_at": "2026-12-25T01:20:11Z",
+  "pages": [{"page_id": "google-pricing", "vendor": "google",
+             "source_url": "https://aistudio.google.com/docs/pricing",
+             "status": "OK", "last_read_at": "2026-12-25T01:20:11Z"}]
+}
+```
+
+- `pages` lists the same pages as in `deadlines.json`, but `last_read_at` is given for each of them, also while the status is `OK`.
+- It is written when one of the other two files changes, and else when it is 6 hours old (or missing, damaged or from a
+  later time than now). Each time is a commit and a build of the site, so it is not written on every run, and a publish that
+  is repeated takes it as it is. It is no data: it moves no `as_of`.
+- The site shows the time per vendor. When that of a page with the status `OK` is more than 36 hours old, it warns: about six
+  reports are missing then. This covers a box that is off or cannot push, and a page whose confirming fetch never agrees.
+- Rollback to a version before v1.4: that version leaves the file as it is, so the warning comes after 36 hours unless the
+  site is rolled back as well. It also does not know a commit with this file as its own, so an unpushed one in the clone
+  has to be dropped by hand first (`git log @{u}..`, then `git reset --keep @{u}`).
+
+**Publishing (decided: commit to the site repo).** A change to any of the three files is noted in `publish.pending` before the
 files are replaced, and the note is removed after the push, so a run that is killed or fails is made up for by the next
 one. Config `[export.git]` names a local clone of the deadline site's
-repo on the box (`repo_path`), a subdirectory (`target_dir`), a branch, and a commit author. When either export file has
+repo on the box (`repo_path`), a subdirectory (`target_dir`), a branch, and a commit author. When an export file has
 changed:
 1. `git -C <repo> fetch`, then `pull --ff-only`. If an earlier push failed and the remote has moved since, the unpushed
    commits are dropped first, but only when every one is the pipeline's own export commit;
-2. copy the two files;
-3. `git add <the two exact paths>`, never `-A`;
+2. copy the three files;
+3. `git add <the three exact paths>`, never `-A`;
 4. `git commit -m "silentflate: update deadlines (<n> new changes)"`. The message holds counts only, never page text.
 5. `git push`.
 
@@ -817,7 +840,7 @@ branch. The site rebuilds through its own push-triggered build.
 
 **Alerts.** The site repository has a GitHub Actions workflow (`.github/workflows/alerts.yml` there, with the script
 `.github/alerts.py`). After each push of new data, twice a day and when started by hand, it opens one issue, assigned to the
-owner, for the changes in these two files that no earlier issue lists, and for pages that can no longer be read, or can be
+owner, for the changes in the first two files that no earlier issue lists, and for pages that can no longer be read, or can be
 read again, since the last issue. The title says which: the pages with their status, then the number of changes of each
 kind. When there is nothing of the sort it opens none. A paused page is neither. What was listed is noted in the issue
 itself, so a run that fails or is repeated loses nothing and tells nothing twice. The workflow needs no account or secret
